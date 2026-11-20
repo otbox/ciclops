@@ -1,3 +1,5 @@
+pub mod atencao;
+pub use atencao::*;
 pub mod coletores;
 pub mod eventos;
 pub mod modelo;
