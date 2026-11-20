@@ -529,3 +529,44 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Design: seção 26.1 (último bullet), seção 8.3 (atalho via `org.ciclops.Core`).
     - Arquivos: `crates/core/tests/instalacao_smoke.rs` (teste que valida o texto da unidade e executa os scripts em modo temporário), `README.md` (registro do resultado manual quando aplicável).
     - Pronto: com `XDG_CONFIG_HOME`/`XDG_DATA_HOME`/`XDG_RUNTIME_DIR` temporários, `instalar.sh` termina com código 0, a unidade copiada contém as 4 diretivas exatas da tarefa 8.3 e `desinstalar.sh` remove apenas a unidade (o banco temporário continua existindo). O teste não chama `systemctl --user` na máquina real — a checagem de `is-active` e do `busctl` fica documentada como passo manual no README. `cargo test --workspace` passa ao final do Grupo 8.
+
+---
+
+## Grupo 9: Extensibilidade por plugins (fase futura — NÃO faz parte desta execução)
+
+Pedido explícito do Usuário, registrado durante a execução do MVP: o Ciclops deve ser **facilmente extensível, quase como um sistema de plugins**, para que novas funções possam ser adicionadas depois sem reescrever o Núcleo. Este grupo **não é executado agora** — ele documenta o caminho já previsto pela arquitetura, para que as decisões do MVP não fechem a porta.
+
+### Base que já existe (verificada na execução do MVP)
+
+- `trait Coletor` (seção 7) + `AlvoColeta` com variantes — o ponto de extensão mais próximo de "plugin" já é uma trait doRust.
+- `trait NotificationSink` (seção 7) — abstração do canal de saída, com implementação real e fake de teste.
+- `config_tipo_evento` (seção 9.2) — configuração por tipo de Evento, com Severidade, janela de debounce e flags de canal; o catálogo de tipos é **dado**, não código.
+- `integracoes_habilitadas` (seção 9.2) — habilitação por `tipo_verificacao`, já é um registro de "módulos ativos".
+- IPC por catálogo de mensagens NDJSON (seção 8.1) — contratos de dados estáveis entre Núcleo e superfícies.
+- O LLM já é plugado por fora do Núcleo (seção 1): `nlu-client` é uma crate separada, importada só por `quickbar`/`console`.
+
+### Tasks (para a fase futura)
+
+- [ ] 9.1 Especificar o contrato de plugin: o que é registrado, como declara o que faz e como é habilitado
+  - Requisito: base para o pedido de extensibilidade do Usuário (fase futura).
+  - Design: seção 26 (a registrar) + as extensões já existentes (seções 7, 8.1, 9.2).
+  - Pronto: documento que define a **unidade de extensão** (um novo tipo de Coletor? um novo tipo de Evento com Severidade própria? um novo módulo de saída?), o **manifesto** que o plugin declara (nome, versão, tipos de Evento que produz, permissões/integrações que exige) e o **ciclo de vida** (registro → habilitação → execução → desregistro). A decisão central a tomar: plugin **estático** (crate do workspace, compilado dentro do binário, como `AlvoColeta`) vs. plugin **dinâmico** (carregado em runtime via `dlopen`/WASM).
+- [ ] 9.2 Registrar o catálogo de plugins em banco e no IPC
+  - Requisito: coerente com `integracoes_habilitadas` e `config_tipo_evento`.
+  - Design: seção 9.2 (novas tabelas/colunas a decidir), seção 8.1 (mensagens de listar/habilitar plugin).
+  - Pronto: o banco guarda os plugins registrados (nome, versão, origem, habilitado) e o Console/Modo_Bordo conseguem listar e habilitar cada um, sem reiniciar o Núcleo, no mesmo padrão de `integracoes_habilitadas`.
+- [ ] 9.3 Carregar e executar plugins segundo o contrato da 9.1
+  - Requisito: execução isolada de um plugin (falha de um plugin não derruba o Núcleo).
+  - Design: seção 5.1 (exclusão mútua: o Motor_Eventos é o único consumidor do canal — um plugin **não** escreve em `eventos`/`alertas` diretamente, ele produz resultados que passam pelo mesmo canal).
+  - Pronto: um plugin registrado e habilitado produz resultados consumidos pelo Motor_Eventos pelo mesmo caminho dos Coletores nativos; um plugin que falha (erro, timeout, panic) é isolado, registrado em log e desabilitado, sem derrubar o daemon nem perder o estado dos demais.
+- [ ] 9.4 Testes da extensibilidade
+  - Requisito: cobertura de registro, habilitação, isolamento de falha e compatibilidade de contrato.
+  - Design: seção 15 (novas linhas de testabilidade).
+  - Pronto: um plugin de teste é registrado em tempo de execução e participa do pipeline como qualquer Coletor; o teste de falha garante que o Motor_Eventos continua consumindo o canal e que o Alerta do serviço nativo não é afetado.
+
+### Restrições que a fase futura deve respeitar
+
+- O caminho de decisão de Alerta continua **inteiramente no Núcleo, sem rede e sem LLM** (Requisito 16) — um plugin local não pode introduzir dependência de rede na decisão.
+- Um plugin não escreve em `eventos`/`alertas` nem em `configuracoes` diretamente: passa pelo Núcleo (seção 5.1).
+- Nenhuma permissão é concedida a um plugin sem que o Usuário a habilite explicitamente (mesmo modelo de `integracoes_habilitadas` e das permissões do Coletor, seção 7).
+- O custo de repouso do Núcleo (Requisito 14.1/14.2) não pode crescer por causa de plugins carregados — a fase futura deve decidir e documentar esse orçamento.
