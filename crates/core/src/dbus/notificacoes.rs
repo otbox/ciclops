@@ -2,12 +2,15 @@
 //! reais da chamada `Notify`).
 //!
 //! A Política_Atenção não toca em D-Bus diretamente: ela chama `NotificationSink`, como o
-//! `Coletor` chama `verificar`. Duas implementações vivem aqui: a real, sobre `zbus`, e o
-//! `FakeNotificacaoSink` de teste (design seção 15). O fallback por portal XDG
-//! (`org.freedesktop.impl.portal.desktop.plasmanotify`) é a tarefa 3.10 — a estrutura aqui
-//! já prepara a abstração para ele.
+//! `Coletor` chama `verificar`. O sumidouro real usa `org.freedesktop.Notifications` como via
+//! principal e, se essa chamada falhar (serviço ausente do barramento), cai para o backend do
+//! XDG Desktop Portal `org.freedesktop.impl.portal.desktop.plasmanotify` (Req 8.2, design
+//! seção 11). Se ambos falharem, a falha é apenas logada: o Evento já foi persistido antes
+//! (design 5.2) e o consumidor segue sem notificação visual. O `FakeNotificacaoSink` de teste
+//! também vive aqui (design seção 15).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::Value;
@@ -16,6 +19,17 @@ use zbus::zvariant::Value;
 const SERVIDOR_NOTIFICACOES: &str = "org.freedesktop.Notifications";
 /// Caminho do objeto do serviço de notificações.
 const CAMINHO_SERVIDOR_NOTIFICACOES: &str = "/org/freedesktop/Notifications";
+
+/// Backend do XDG Desktop Portal de notificações, confirmado ativo nesta máquina (Req 8.2).
+const PORTAL_NOTIFICACOES: &str = "org.freedesktop.impl.portal.desktop.plasmanotify";
+/// Caminho do objeto que implementa `org.freedesktop.impl.portal.Notification` no backend.
+const CAMINHO_PORTAL_NOTIFICACOES: &str = "/org/freedesktop/portal/desktop";
+/// Interface do portal usada para adicionar/remover notificações.
+const INTERFACE_PORTAL_NOTIFICACOES: &str = "org.freedesktop.impl.portal.Notification";
+/// `application_id` passado ao portal nos métodos `AddNotification`/`RemoveNotification`.
+const APLICATIVO_PORTAL: &str = "Ciclops";
+/// Prefixo do `id` (string) usado para identificar uma notificação no portal.
+const PREFIXO_ID_PORTAL: &str = "ciclops-";
 
 /// Ícone de notificação para Relevante — variante do ícone do Modo_Bordo (design seção 8.3).
 pub const ICONE_RELEVANTE: &str = "dialog-warning";
@@ -51,42 +65,6 @@ pub trait NotificationSink: Send + Sync {
     fn fechar(&self, id: u32);
 }
 
-/// Implementação real do `NotificationSink` sobre `org.freedesktop.Notifications` (zbus, design seção 7).
-///
-/// Os métodos são síncronos (contrato do design seção 7) e fazem o bridge para as chamadas
-/// assíncronas do D-Bus por `zbus::blocking`: invocar um de dentro de contexto assíncrono tokio
-/// faz `Runtime::block_on` dar panic — quem o invocar de contexto assíncrono deve ponteá-lo
-/// (ex.: `tokio::task::spawn_blocking`).
-pub struct NotificacaoZbus;
-
-impl Default for NotificacaoZbus {
-    fn default() -> Self {
-        Self
-    }
-}
-
-impl NotificacaoZbus {
-    pub fn new() -> Self {
-        Self
-    }
-
-    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
-        let conn = Connection::session()
-            .map_err(|e| ErroNotificacao::ServicoIndisponivel(e.to_string()))?;
-        let proxy = Proxy::new(
-            &conn,
-            SERVIDOR_NOTIFICACOES,
-            CAMINHO_SERVIDOR_NOTIFICACOES,
-            SERVIDOR_NOTIFICACOES,
-        )
-        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
-
-        proxy
-            .call_noreply("CloseNotification", &(id,))
-            .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))
-    }
-}
-
 fn erro_chamada(e: zbus::Error) -> ErroNotificacao {
     let servico_ausente = match &e {
         zbus::Error::FDO(fdo_err) => matches!(&**fdo_err, zbus::fdo::Error::ServiceUnknown(_)),
@@ -99,7 +77,10 @@ fn erro_chamada(e: zbus::Error) -> ErroNotificacao {
     }
 }
 
-impl NotificationSink for NotificacaoZbus {
+/// Via principal: chamada `Notify` a `org.freedesktop.Notifications` (design seção 7).
+pub struct NotificacaoFreedesktop;
+
+impl NotificationSink for NotificacaoFreedesktop {
     fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
         let conn = Connection::session().map_err(|e| {
             ErroNotificacao::ServicoIndisponivel(format!(
@@ -117,6 +98,7 @@ impl NotificationSink for NotificacaoZbus {
         let mut hints = HashMap::new();
         hints.insert("urgency", Value::U8(params.urgency));
 
+        // `expire_timeout_ms` é passado intacto: 0 para Crítico (Req 8.3), -1 para Relevante.
         proxy
             .call(
                 "Notify",
@@ -141,11 +123,200 @@ impl NotificationSink for NotificacaoZbus {
     }
 }
 
+impl NotificacaoFreedesktop {
+    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
+        let conn = Connection::session()
+            .map_err(|e| ErroNotificacao::ServicoIndisponivel(e.to_string()))?;
+        let proxy = Proxy::new(
+            &conn,
+            SERVIDOR_NOTIFICACOES,
+            CAMINHO_SERVIDOR_NOTIFICACOES,
+            SERVIDOR_NOTIFICACOES,
+        )
+        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+
+        proxy
+            .call_noreply("CloseNotification", &(id,))
+            .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))
+    }
+}
+
+/// Mapeia a urgência numérica do protocolo de notificações para a string esperada pelo portal
+/// (`low`/`normal`/`high`). Crítico (2) vira `high`, preservando a gravidade no fallback.
+fn urgencia_portal(urgency: u8) -> &'static str {
+    if urgency >= 2 {
+        "high"
+    } else {
+        "normal"
+    }
+}
+
+/// Segunda via: backend do XDG Desktop Portal de notificações (Req 8.2, design seção 11).
+///
+/// O portal não tem `expire_timeout` nem id numérico: a notificação permanece até
+/// `RemoveNotification`. Por isso o `expire_timeout_ms = 0` de Crítico (Req 8.3) é preservado
+/// simplesmente por não haver expiração nesse caminho; os parâmetros chegam intactos a ele.
+///
+/// Os métodos são síncronos (contrato do design seção 7) e fazem o bridge para as chamadas
+/// assíncronas do D-Bus por `zbus::blocking`: quem os invocar de contexto assíncrono tokio
+/// deve ponteá-los (ex.: `tokio::task::spawn_blocking`).
+pub struct NotificacaoPortal {
+    proximo_id: AtomicU32,
+}
+
+impl Default for NotificacaoPortal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NotificacaoPortal {
+    pub fn new() -> Self {
+        Self {
+            proximo_id: AtomicU32::new(0),
+        }
+    }
+
+    fn id_portal(id: u32) -> String {
+        format!("{PREFIXO_ID_PORTAL}{id}")
+    }
+
+    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
+        let conn = Connection::session()
+            .map_err(|e| ErroNotificacao::ServicoIndisponivel(e.to_string()))?;
+        let proxy = Proxy::new(
+            &conn,
+            PORTAL_NOTIFICACOES,
+            CAMINHO_PORTAL_NOTIFICACOES,
+            INTERFACE_PORTAL_NOTIFICACOES,
+        )
+        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+
+        proxy
+            .call_noreply(
+                "RemoveNotification",
+                &(APLICATIVO_PORTAL, Self::id_portal(id)),
+            )
+            .map_err(erro_chamada)
+    }
+}
+
+impl NotificationSink for NotificacaoPortal {
+    fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
+        let conn = Connection::session().map_err(|e| {
+            ErroNotificacao::ServicoIndisponivel(format!(
+                "Sessão D-Bus da sessão não disponível: {e}"
+            ))
+        })?;
+        let proxy = Proxy::new(
+            &conn,
+            PORTAL_NOTIFICACOES,
+            CAMINHO_PORTAL_NOTIFICACOES,
+            INTERFACE_PORTAL_NOTIFICACOES,
+        )
+        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+
+        let id = self
+            .proximo_id
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
+        let mut notificacao: HashMap<&'static str, Value<'static>> = HashMap::new();
+        notificacao.insert("title", Value::from(params.summary));
+        notificacao.insert("body", Value::from(params.body));
+        notificacao.insert("urgency", Value::from(urgencia_portal(params.urgency)));
+
+        // AddNotification(application_id: s, id: s, notification: a{sv}) — sem valor de
+        // retorno; devolvemos um id numérico local para fechar a notificação depois.
+        proxy
+            .call_noreply(
+                "AddNotification",
+                &(APLICATIVO_PORTAL, Self::id_portal(id), notificacao),
+            )
+            .map_err(erro_chamada)?;
+
+        Ok(id)
+    }
+
+    fn fechar(&self, id: u32) {
+        if let Err(e) = self.fechar_interno(id) {
+            tracing::debug!(id, erro = ?e, "Falha ao remover notificação do portal XDG");
+        }
+    }
+}
+
+/// Compõe dois sumidouros: tenta o primário e, em caso de falha (serviço ausente do
+/// barramento), tenta o fallback antes de desistir — design seção 11, Req 8.2.
+///
+/// A composição acontece dentro do próprio `NotificationSink`, então a Política_Atenção
+/// continua sem conhecer D-Bus. Falha de notificação nunca faz pânico: se as duas vias falham,
+/// o erro é só logado (`tracing::error!`); o Evento já foi persistido antes da tentativa.
+pub struct NotificacaoComFallback<P, F> {
+    primario: P,
+    fallback: F,
+}
+
+impl<P: NotificationSink, F: NotificationSink> NotificacaoComFallback<P, F> {
+    pub fn novo(primario: P, fallback: F) -> Self {
+        Self { primario, fallback }
+    }
+}
+
+/// O sumidouro real usado pelo Núcleo: D-Bus primeiro, portal XDG em seguida.
+pub type NotificacaoZbus = NotificacaoComFallback<NotificacaoFreedesktop, NotificacaoPortal>;
+
+impl NotificacaoComFallback<NotificacaoFreedesktop, NotificacaoPortal> {
+    pub fn new() -> Self {
+        Self::novo(NotificacaoFreedesktop, NotificacaoPortal::new())
+    }
+}
+
+impl Default for NotificacaoComFallback<NotificacaoFreedesktop, NotificacaoPortal> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<P: NotificationSink, F: NotificationSink> NotificationSink for NotificacaoComFallback<P, F> {
+    fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
+        // Clonar media que o fallback recebe exatamente os mesmos parâmetros — inclusive
+        // `expire_timeout_ms = 0` de Crítico (Req 8.3).
+        match self.primario.notificar(params.clone()) {
+            Ok(id) => Ok(id),
+            Err(erro_primario) => {
+                tracing::warn!(
+                    erro = ?erro_primario,
+                    "Via principal (org.freedesktop.Notifications) falhou; tentando portal XDG"
+                );
+                match self.fallback.notificar(params) {
+                    Ok(id) => Ok(id),
+                    Err(erro_fallback) => {
+                        tracing::error!(
+                            erro_primario = ?erro_primario,
+                            erro_portal = ?erro_fallback,
+                            "Falha nos dois caminhos de notificação (D-Bus e portal XDG); \
+                             Evento já persistido, seguindo sem notificação visual"
+                        );
+                        Err(erro_fallback)
+                    }
+                }
+            }
+        }
+    }
+
+    fn fechar(&self, id: u32) {
+        // Não sabemos qual das vias gerou o id; fechar nas duas é inofensivo (métodos
+        // silently ignoram ids desconhecidos) e mantém o melhor esforço do contrato.
+        self.primario.fechar(id);
+        self.fallback.fechar(id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::Mutex;
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+    use tracing_subscriber::fmt::MakeWriter;
 
     fn params_critico() -> NotificacaoParams {
         NotificacaoParams {
@@ -174,15 +345,24 @@ mod tests {
     }
 
     /// `NotificationSink` falso que grava os parâmetros recebidos — design seção 15;
-    /// permite testar o consumidor sem sessão D-Bus real.
-    #[derive(Default)]
+    /// permite testar o consumidor sem sessão D-Bus real. `que_falha` simula um serviço
+    /// ausente/falha de chamada para exercitar o fallback.
+    #[derive(Clone, Default)]
     struct FakeNotificacaoSink {
-        registro: Mutex<Vec<NotificacaoParams>>,
-        fechados: Mutex<Vec<u32>>,
-        proximo_id: AtomicU32,
+        registro: Arc<Mutex<Vec<NotificacaoParams>>>,
+        fechados: Arc<Mutex<Vec<u32>>>,
+        proximo_id: Arc<AtomicU32>,
+        falhar_com: Option<ErroNotificacao>,
     }
 
     impl FakeNotificacaoSink {
+        fn que_falha(erro: ErroNotificacao) -> Self {
+            Self {
+                falhar_com: Some(erro),
+                ..Self::default()
+            }
+        }
+
         fn registro(&self) -> Vec<NotificacaoParams> {
             self.registro.lock().unwrap().clone()
         }
@@ -195,6 +375,9 @@ mod tests {
     impl NotificationSink for FakeNotificacaoSink {
         fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
             self.registro.lock().unwrap().push(params);
+            if let Some(erro) = &self.falhar_com {
+                return Err(erro.clone());
+            }
             Ok(self
                 .proximo_id
                 .fetch_add(1, Ordering::Relaxed)
@@ -204,6 +387,45 @@ mod tests {
         fn fechar(&self, id: u32) {
             self.fechados.lock().unwrap().push(id);
         }
+    }
+
+    /// Escritor em memória para capturar os `tracing::error!` do fallback sem depender de
+    /// terminal, rede ou subscriber global (o teste usa `with_default`, restrito à thread).
+    #[derive(Clone, Default)]
+    struct EscritorMemoria(Arc<Mutex<Vec<u8>>>);
+
+    struct GuardaEscrita(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for GuardaEscrita {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for EscritorMemoria {
+        type Writer = GuardaEscrita;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            GuardaEscrita(self.0.clone())
+        }
+    }
+
+    fn capturar_logs(f: impl FnOnce()) -> String {
+        let memoria = EscritorMemoria::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(memoria.clone())
+            .with_level(true)
+            .with_ansi(false)
+            .without_time()
+            .finish();
+        tracing::subscriber::with_default(subscriber, f);
+        let bytes = memoria.0.lock().unwrap().clone();
+        String::from_utf8_lossy(&bytes).into_owned()
     }
 
     #[test]
@@ -249,5 +471,90 @@ mod tests {
     fn test_notificacao_zbus_satisfaz_a_trait() {
         let sink: Box<dyn NotificationSink> = Box::new(NotificacaoZbus::new());
         drop(sink);
+    }
+
+    #[test]
+    fn test_urgencia_portal_mapeia_critico_para_high() {
+        assert_eq!(urgencia_portal(2), "high");
+        assert_eq!(urgencia_portal(1), "normal");
+        assert_eq!(urgencia_portal(0), "normal");
+    }
+
+    #[test]
+    fn test_via_principal_sucesso_nao_chama_portal() {
+        let primario = FakeNotificacaoSink::default();
+        let portal = FakeNotificacaoSink::default();
+        let sink = NotificacaoComFallback::novo(primario.clone(), portal.clone());
+
+        let id = sink.notificar(params_critico()).unwrap();
+
+        assert_eq!(id, 1, "deve devolver o id da via principal");
+        assert_eq!(primario.registro(), vec![params_critico()]);
+        assert!(portal.registro().is_empty(), "portal não deve ser chamado");
+    }
+
+    #[test]
+    fn test_servico_ausente_cai_para_o_portal_e_preserva_expire_timeout_zero() {
+        let primario = FakeNotificacaoSink::que_falha(ErroNotificacao::ServicoIndisponivel(
+            "org.freedesktop.Notifications ausente do barramento".to_string(),
+        ));
+        let portal = FakeNotificacaoSink::default();
+        let sink = NotificacaoComFallback::novo(primario.clone(), portal.clone());
+
+        let id = sink.notificar(params_critico()).unwrap();
+
+        assert_eq!(id, 1, "deve devolver o id do portal");
+        assert_eq!(primario.registro().len(), 1);
+        assert_eq!(portal.registro(), vec![params_critico()]);
+        assert_eq!(
+            portal.registro()[0].expire_timeout_ms,
+            0,
+            "Req 8.3: Crítico deve chegar ao portal com expire_timeout_ms = 0"
+        );
+    }
+
+    #[test]
+    fn test_falha_de_chamada_tambem_cai_para_o_portal() {
+        let primario = FakeNotificacaoSink::que_falha(ErroNotificacao::FalhaChamada(
+            "Notify devolveu erro".to_string(),
+        ));
+        let portal = FakeNotificacaoSink::default();
+        let sink = NotificacaoComFallback::novo(primario.clone(), portal.clone());
+
+        assert_eq!(sink.notificar(params_relevante()).unwrap(), 1);
+        assert_eq!(portal.registro(), vec![params_relevante()]);
+    }
+
+    #[test]
+    fn test_ambas_as_vias_falham_loga_erro_e_nao_entra_em_panico() {
+        let primario = FakeNotificacaoSink::que_falha(ErroNotificacao::ServicoIndisponivel(
+            "sem org.freedesktop.Notifications".to_string(),
+        ));
+        let portal = FakeNotificacaoSink::que_falha(ErroNotificacao::ServicoIndisponivel(
+            "sem portal XDG".to_string(),
+        ));
+        let sink = NotificacaoComFallback::novo(primario.clone(), portal.clone());
+
+        let logs = capturar_logs(|| {
+            let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                sink.notificar(params_critico())
+            }));
+            assert!(resultado.is_ok(), "notificar não pode entrar em pânico");
+            assert!(
+                resultado.unwrap().is_err(),
+                "as duas vias falhando devem devolver Erro, não um id falso"
+            );
+        });
+
+        assert!(
+            logs.contains("ERROR"),
+            "esperado log de nível error: {logs}"
+        );
+        assert!(
+            logs.contains("Falha nos dois caminhos de notificação"),
+            "esperado log da falha das duas vias: {logs}"
+        );
+        assert_eq!(primario.registro().len(), 1);
+        assert_eq!(portal.registro().len(), 1);
     }
 }
