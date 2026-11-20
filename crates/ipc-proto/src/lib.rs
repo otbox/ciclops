@@ -1,3 +1,438 @@
-pub fn version() -> &'static str {
-    "0.1.0"
+//! Catálogo de mensagens do IPC entre o Núcleo e as superfícies (design seção 8.1 —
+//! "Transporte e protocolo").
+//!
+//! Protocolo NDJSON (design seção 8.1): cada mensagem é um objeto JSON delimitado por
+//! `\n`; serde_json escapa qualquer `\n` literal dentro de strings, então um objeto
+//! nunca é dividido por um `\n` não controlado.
+//!
+//! Cada mensagem tem o campo discriminador `tipo`; as mensagens cliente→servidor
+//! (`comando_texto`, `comando_voz_transcrito`, `falar_resposta`,
+//! `consultar_estado_estrutural`, `consulta_contexto`, `treinar_palavra_chave`,
+//! `erro`) carregam um `id` que correlaciona pedido/resposta.
+//!
+//! Crate compartilhada por `ciclops-core`, `ciclops-quickbar` e `ciclops-console`
+//! (design seção 1.1), por isso é **dados puros** (`serde`/`serde_json`): nenhuma
+//! dependência de cliente HTTP nem de SDK de LLM pode ser importada aqui, pois isso
+//! seria compilada dentro do Núcleo, que nunca pode ter essas dependências (design
+//! seção 1, seção 8.4).
+
+use serde::{Deserialize, Serialize};
+
+/// Severidade das mensagens do catálogo — valores compatíveis com
+/// `config_tipo_evento.severidade_padrao` e com a coluna `eventos.severidade`
+/// (design seção 9.2). Serializa como "Informativo"/"Relevante"/"Critico".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Severidade {
+    Informativo,
+    Relevante,
+    Critico,
+}
+
+/// Modo_Operação enviado em `modo_operacao_mudado` — valores compatíveis com o enum
+/// `ModoOperacao` de `ciclops-core` (design seção 5; serializa como
+/// "normal"/"concentracao"/"silencioso").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModoOperacao {
+    Normal,
+    Concentracao,
+    Silencioso,
+}
+
+/// Estado de um Servição_Monitorado em `estado_servico_mudado` e `estado_estrutural` —
+/// valores compatíveis com `EstadoServicoTexto` (`estado_servico.estado`, design
+/// seção 9.2: "verificando" | "operacional" | "com_problema" | "indisponivel" |
+/// "falha_verificar").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Estado {
+    Verificando,
+    Operacional,
+    ComProblema,
+    Indisponivel,
+    FalhaVerificar,
+}
+
+/// Filtro do par pedido/resposta `consultar_estado_estrutural`/`estado_estrutural`
+/// (design seção 8.1): aceita `{"servico_nome":"<texto>"}` (busca por nome,
+/// case-insensitive, pode casar mais de um Servição_Monitorado) ou `{"todos":true}`
+/// (resumo geral).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FiltroEstadoEstrutural {
+    /// Busca por nome de Servição_Monitorado.
+    ServicoNome { servico_nome: String },
+    /// Resumo geral do Estado_Ambiente.
+    Todos { todos: bool },
+}
+
+/// Evento registrado no Registro_Eventos (tabela `eventos`, design seção 9.2), como
+/// payload das mensagens `evento_novo` e `contexto_evento`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Evento {
+    /// Identificador do Evento no Registro_Eventos (`eventos.id`).
+    pub id: i64,
+    /// Identificador do Servição_Monitorado associado ao Evento — campo `servico_id` do
+    /// Evento (design seção 8.1); `None` quando o Evento não tem Servição associado
+    /// (ex.: Evento de tempo esgotado de voz, design seção 9.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servico_id: Option<i64>,
+    /// Nome do Servição_Monitorado associado ao Evento — campo `servico` dos exemplos
+    /// da seção 8.1 (design).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servico: Option<String>,
+    pub severidade: Severidade,
+    /// Data de ocorrência do Evento (`eventos.ocorrido_em`, ISO-8601 — design
+    /// seção 8.1/9.2); é o critério de ordenação da seleção de "Eventos
+    /// relacionados" (design seção 8.1).
+    pub ocorrido_em: String,
+}
+
+/// Entrada de `servicos` na mensagem `estado_estrutural`: o último estado observado de
+/// um Servição_Monitorado (só fatos já observados, nunca inferidos — design seção 8.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EstadoServico {
+    pub servico_id: i64,
+    pub nome: String,
+    pub estado: Estado,
+    /// Motivo observado para o estado (ex.: motivo de uma falha), quando houver.
+    #[serde(default)]
+    pub motivo: Option<String>,
+    pub atualizado_em: String,
+}
+
+/// Estado enviado em `estado_servico_mudado` (design seção 8.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EstadoServicoMudou {
+    pub servico_id: i64,
+    pub estado: Estado,
+}
+
+/// O catálogo completo de mensagens do socket Unix entre o Núcleo e as superfícies
+/// (design seção 8.1). Cada mensagem tem o campo discriminador `tipo`; as
+/// mensagens cliente→servidor (`comando_texto`, `comando_voz_transcrito`,
+/// `falar_resposta`, `consultar_estado_estrutural`, `consulta_contexto`,
+/// `treinar_palavra_chave`, `erro`) carregam um `id`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum Mensagem {
+    /// Comando digitado pelo Usuário (ou recebido como `comando_voz_transcrito`).
+    ComandoTexto { id: String, texto: String },
+    /// Resposta direta a um comando sem LLM — produzida pelo cliente (design
+    /// seção 8.2).
+    Resposta { id: String, texto: String },
+    /// Novo Evento registrado no Registro_Eventos (Núcleo → clientes).
+    EventoNovo { evento: Evento },
+    /// O Servição_Monitorado mudou de estado (Núcleo → clientes).
+    EstadoServicoMudou { servico_id: i64, estado: Estado },
+    /// O Modo_Operação mudou (Núcleo → clientes).
+    ModoOperacaoMudou { modo: ModoOperacao },
+    /// Transcrição do Comando_Voz terminada (Núcleo → quickbar).
+    ComandoVozTranscrito { id: String, texto: String },
+    /// Pedido para o Núcleo falar a resposta via TTS (design seção 8.4).
+    FalarResposta { id: String, texto: String },
+    /// Pedido de fatos do Estado_Ambiente (cliente → Núcleo).
+    ConsultarEstadoEstrutural {
+        id: String,
+        filtro: FiltroEstadoEstrutural,
+    },
+    /// Estado observado do Estado_Ambiente — resposta de `consultar_estado_estrutural`.
+    EstadoEstrutural {
+        id: String,
+        servicos: Vec<EstadoServico>,
+        nao_encontrado: Vec<String>,
+    },
+    /// Pedido de contexto de Evento para o Chat_Contextual (cliente → Núcleo).
+    ConsultaContexto { id: String, evento_id: i64 },
+    /// Evento consultado e seus Eventos relacionados — resposta de `consulta_contexto`
+    /// (design seção 8.1).
+    ContextoEvento {
+        id: String,
+        evento: Evento,
+        relacionados: Vec<Evento>,
+    },
+    /// Pedido de treino da Palavra_Chave (cliente → Núcleo). `amostras`: de 3 a 5
+    /// gravações, cada uma o áudio PCM16 16 kHz mono inteiro de 1 a 4 segundos
+    /// codificado em Base64 (design seção 8.1).
+    TreinarPalavraChave { id: String, amostras: Vec<String> },
+    /// Confirmação do treino da Palavra_Chave — resposta de `treinar_palavra_chave`.
+    PalavraChaveTreinada { id: String },
+    /// Erro enviado em resposta a um pedido (design seção 8.1).
+    Erro { id: String, mensagem: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Round-trip de uma mensagem: serializa, exige o discriminador `tipo` no JSON e
+    /// deserializa de volta exigindo igualdade. Sem depender de nenhum binário.
+    fn round_trip(msg: Mensagem, tag: &str) {
+        let json = serde_json::to_string(&msg).expect("serializa a mensagem em JSON");
+        let valor: serde_json::Value = serde_json::from_str(&json).expect("o JSON é válido");
+        assert_eq!(
+            valor["tipo"].as_str(),
+            Some(tag),
+            "tag `tipo` diverge do catálogo: {json}"
+        );
+        let de: Mensagem = serde_json::from_str(&json).expect("desserializa a mensagem");
+        assert_eq!(de, msg, "round-trip divergiu: {json}");
+    }
+
+    #[test]
+    fn comando_texto() {
+        round_trip(
+            Mensagem::ComandoTexto {
+                id: "req-1".to_string(),
+                texto: "qual é o estado do nginx?".to_string(),
+            },
+            "comando_texto",
+        );
+    }
+
+    #[test]
+    fn resposta() {
+        round_trip(
+            Mensagem::Resposta {
+                id: "req-1".to_string(),
+                texto: "nginx está operacional desde 14:03".to_string(),
+            },
+            "resposta",
+        );
+    }
+
+    #[test]
+    fn evento_novo() {
+        round_trip(
+            Mensagem::EventoNovo {
+                evento: Evento {
+                    id: 123,
+                    servico_id: None,
+                    servico: Some("nginx".to_string()),
+                    severidade: Severidade::Relevante,
+                    ocorrido_em: "2025-01-10T14:03:00-03:00".to_string(),
+                },
+            },
+            "evento_novo",
+        );
+    }
+
+    #[test]
+    fn estado_servico_mudou() {
+        round_trip(
+            Mensagem::EstadoServicoMudou {
+                servico_id: 7,
+                estado: Estado::ComProblema,
+            },
+            "estado_servico_mudou",
+        );
+    }
+
+    #[test]
+    fn modo_operacao_mudou() {
+        round_trip(
+            Mensagem::ModoOperacaoMudou {
+                modo: ModoOperacao::Concentracao,
+            },
+            "modo_operacao_mudou",
+        );
+    }
+
+    #[test]
+    fn comando_voz_transcrito() {
+        round_trip(
+            Mensagem::ComandoVozTranscrito {
+                id: "req-1".to_string(),
+                texto: "qual é o estado do nginx?".to_string(),
+            },
+            "comando_voz_transcrito",
+        );
+    }
+
+    #[test]
+    fn falar_resposta() {
+        round_trip(
+            Mensagem::FalarResposta {
+                id: "req-1".to_string(),
+                texto: "nginx está operacional desde 14:03".to_string(),
+            },
+            "falar_resposta",
+        );
+    }
+
+    #[test]
+    fn consultar_estado_estrutural() {
+        round_trip(
+            Mensagem::ConsultarEstadoEstrutural {
+                id: "req-1".to_string(),
+                filtro: FiltroEstadoEstrutural::ServicoNome {
+                    servico_nome: "nginx".to_string(),
+                },
+            },
+            "consultar_estado_estrutural",
+        );
+    }
+
+    #[test]
+    fn estado_estrutural() {
+        round_trip(
+            Mensagem::EstadoEstrutural {
+                id: "req-1".to_string(),
+                servicos: vec![EstadoServico {
+                    servico_id: 7,
+                    nome: "nginx".to_string(),
+                    estado: Estado::Operacional,
+                    motivo: None,
+                    atualizado_em: "2025-01-10T14:03:00-03:00".to_string(),
+                }],
+                nao_encontrado: vec!["redis".to_string()],
+            },
+            "estado_estrutural",
+        );
+    }
+
+    #[test]
+    fn consulta_contexto() {
+        round_trip(
+            Mensagem::ConsultaContexto {
+                id: "req-1".to_string(),
+                evento_id: 123,
+            },
+            "consulta_contexto",
+        );
+    }
+
+    #[test]
+    fn contexto_evento() {
+        round_trip(
+            Mensagem::ContextoEvento {
+                id: "req-1".to_string(),
+                evento: Evento {
+                    id: 123,
+                    servico_id: Some(7),
+                    servico: Some("nginx".to_string()),
+                    severidade: Severidade::Relevante,
+                    ocorrido_em: "2025-01-10T14:03:00-03:00".to_string(),
+                },
+                relacionados: vec![Evento {
+                    id: 119,
+                    servico_id: Some(7),
+                    servico: Some("nginx".to_string()),
+                    severidade: Severidade::Informativo,
+                    ocorrido_em: "2025-01-10T14:00:00-03:00".to_string(),
+                }],
+            },
+            "contexto_evento",
+        );
+    }
+
+    #[test]
+    fn treinar_palavra_chave() {
+        round_trip(
+            Mensagem::TreinarPalavraChave {
+                id: "req-1".to_string(),
+                amostras: vec![
+                    "cGFzc3dvcmQ=".to_string(),
+                    "cGFzc3dvcmQ=".to_string(),
+                    "cGFzc3dvcmQ=".to_string(),
+                ],
+            },
+            "treinar_palavra_chave",
+        );
+    }
+
+    #[test]
+    fn palavra_chave_treinada() {
+        round_trip(
+            Mensagem::PalavraChaveTreinada {
+                id: "req-1".to_string(),
+            },
+            "palavra_chave_treinada",
+        );
+    }
+
+    #[test]
+    fn erro() {
+        round_trip(
+            Mensagem::Erro {
+                id: "req-1".to_string(),
+                mensagem: "serviço não encontrado".to_string(),
+            },
+            "erro",
+        );
+    }
+
+    #[test]
+    fn exemplo_evento_novo_da_secao_8_1() {
+        let json = r#"{"tipo":"evento_novo","evento":{"id":123,"servico":"nginx","severidade":"Relevante","ocorrido_em":"2025-01-10T14:03:00-03:00"}}"#;
+        let msg: Mensagem = serde_json::from_str(json).expect("desserializa o exemplo da seção 8.1");
+        assert_eq!(
+            msg,
+            Mensagem::EventoNovo {
+                evento: Evento {
+                    id: 123,
+                    servico_id: None,
+                    servico: Some("nginx".to_string()),
+                    severidade: Severidade::Relevante,
+                    ocorrido_em: "2025-01-10T14:03:00-03:00".to_string(),
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn exemplo_estado_estrutural_da_secao_8_1() {
+        let json = r#"{"tipo":"estado_estrutural","id":"req-1","servicos":[{"servico_id":7,"nome":"nginx","estado":"operacional","motivo":null,"atualizado_em":"2025-01-10T14:03:00-03:00"}],"nao_encontrado":[]}"#;
+        let msg: Mensagem = serde_json::from_str(json).expect("desserializa o exemplo da seção 8.1");
+        assert_eq!(
+            msg,
+            Mensagem::EstadoEstrutural {
+                id: "req-1".to_string(),
+                servicos: vec![EstadoServico {
+                    servico_id: 7,
+                    nome: "nginx".to_string(),
+                    estado: Estado::Operacional,
+                    motivo: None,
+                    atualizado_em: "2025-01-10T14:03:00-03:00".to_string(),
+                }],
+                nao_encontrado: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn exemplo_modo_operacao_mudou_da_secao_8_1() {
+        let json = r#"{"tipo":"modo_operacao_mudou","modo":"concentracao"}"#;
+        let msg: Mensagem = serde_json::from_str(json).expect("desserializa o exemplo da seção 8.1");
+        assert_eq!(
+            msg,
+            Mensagem::ModoOperacaoMudou {
+                modo: ModoOperacao::Concentracao,
+            }
+        );
+    }
+
+    #[test]
+    fn filtro_aceita_os_dois_formas_do_design() {
+        let nome: FiltroEstadoEstrutural =
+            serde_json::from_str(r#"{"servico_nome":"nginx"}"#).expect("filtro por nome");
+        assert_eq!(
+            nome,
+            FiltroEstadoEstrutural::ServicoNome {
+                servico_nome: "nginx".to_string(),
+            }
+        );
+        assert_eq!(
+            serde_json::to_string(&nome).unwrap(),
+            r#"{"servico_nome":"nginx"}"#
+        );
+
+        let todos: FiltroEstadoEstrutural =
+            serde_json::from_str(r#"{"todos":true}"#).expect("filtro de resumo geral");
+        assert_eq!(
+            todos,
+            FiltroEstadoEstrutural::Todos { todos: true }
+        );
+        assert_eq!(serde_json::to_string(&todos).unwrap(), r#"{"todos":true}"#);
+    }
 }
