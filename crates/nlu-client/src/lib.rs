@@ -16,7 +16,7 @@ use thiserror::Error;
 ///
 /// `endpoint` deve apontar para a base da API (por exemplo `https://api.openai.com/v1`
 /// ou `http://localhost:11434/v1`). O cliente faz POST em `{endpoint}/chat/completions`.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ConfiguracaoNlu {
     pub endpoint: String,
     pub chave_api: Option<String>,
@@ -76,7 +76,7 @@ pub enum IntencaoClassificada {
     ForaDoCatalogo,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClienteNlu {
     http: Client,
     config: ConfiguracaoNlu,
@@ -234,3 +234,24 @@ struct EscolhaChat {
     message: MensagemChat,
 }
 
+
+impl std::fmt::Debug for ConfiguracaoNlu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let chave = self.chave_api.as_ref().map(|_| "<redacted>");
+        f.debug_struct("ConfiguracaoNlu")
+            .field("endpoint", &self.endpoint)
+            .field("chave_api", &chave)
+            .field("modelo", &self.modelo)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for ClienteNlu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClienteNlu")
+            .field("http", &"<client>")
+            .field("config", &self.config)
+            .finish()
+    }
+}
