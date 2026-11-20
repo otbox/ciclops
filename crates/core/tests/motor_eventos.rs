@@ -1,19 +1,21 @@
 //! Testes de integração do canal único de coletas e da tarefa de vida longa do Motor_Eventos
-//! (design seção 5.1, tarefas 3.1 e 3.2). Nenhum produtor toca `AlertasAbertos`, SQLite ou
+//! (design seção 5.1, tarefas 3.1, 3.2 e 3.5). Nenhum produtor toca `AlertasAbertos`, SQLite ou
 //! efeitos: todos apenas enviam `ResultadoColeta` ao canal, e o consumidor serializa o
-//! processamento. A reconstrução de `EstadoServicos` é exercitada com SQLite semeado por teste.
+//! processamento. As reconstruções de `EstadoServicos` e `AlertasAbertos` são exercitadas com
+//! SQLite semeado por teste.
 
 // Este alvo de teste usa apenas `inserir_servico_teste` do módulo de apoio.
 #[allow(dead_code)]
 mod apoio;
 
 use apoio::servicos_teste::inserir_servico_teste;
+use chrono::{Duration as ChronoDuration, Utc};
 use ciclops_core::eventos::classificacao::classificar;
 use ciclops_core::eventos::motor::{MotorEventos, ProcessadorResultado};
 use ciclops_core::modelo::{
     AlvoColeta, ErroColeta, EstadoColetado, ResultadoColeta, UltimoResultadoConhecido,
 };
-use ciclops_core::persistencia::abrir_conexao_memoria;
+use ciclops_core::persistencia::{abrir_conexao_memoria, obter_migracoes};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -365,5 +367,274 @@ fn reconstrucao_estado_servicos_traduz_ultimo_tipo_evento() {
     assert!(
         !estado.contains_key(&5),
         "serviço sem Evento deve ficar ausente do mapa (SemDados por omissão)"
+    );
+}
+
+/// Banco em memória com cache compartilhado: o Motor_Eventos toma posse de uma conexão e o teste
+/// mantém outra para semear e inspecionar `alertas` (mesmo padrão do teste de persistência).
+fn abrir_banco_compartilhado(nome: &str) -> (Connection, Connection) {
+    let uri = format!("file:ciclops_task35_{nome}?mode=memory&cache=shared");
+    let mut conn_teste = Connection::open(&uri).expect("abrir conexão de teste");
+    conn_teste
+        .execute_batch("PRAGMA foreign_keys = ON;")
+        .expect("ativar chaves estrangeiras");
+    obter_migracoes()
+        .to_latest(&mut conn_teste)
+        .expect("aplicar migrações");
+
+    let conn_motor = Connection::open(&uri).expect("abrir conexão do Motor_Eventos");
+    conn_motor
+        .execute_batch("PRAGMA foreign_keys = ON;")
+        .expect("ativar chaves estrangeiras no motor");
+    (conn_teste, conn_motor)
+}
+
+/// Semeadura direta de um episódio deixado por uma execução anterior do Núcleo.
+/// `deslocamento_janela_s` controla se `fim_janela_debounce` está no futuro ou no passado;
+/// `resolvido_em = None` para um episódio ainda aberto.
+fn semear_alerta(
+    conn: &Connection,
+    servico_id: i64,
+    tipo_evento: &str,
+    contagem: i64,
+    manifestado: bool,
+    deslocamento_janela_s: i64,
+    resolvido_em: Option<&str>,
+) -> i64 {
+    let aberto_em = Utc::now() - ChronoDuration::seconds(30);
+    let fim_janela = Utc::now() + ChronoDuration::seconds(deslocamento_janela_s);
+    conn.execute(
+        "INSERT INTO eventos
+            (servico_id, coletor_tipo, tipo_evento, severidade, dados_brutos_json, ocorrido_em, gerou_alerta)
+         VALUES (?1, 'processo', ?2, 'Relevante', '{}', ?3, 1)",
+        rusqlite::params![servico_id, tipo_evento, aberto_em.to_rfc3339()],
+    )
+    .expect("semear Evento origem do Alerta");
+    let evento_id = conn.last_insert_rowid();
+
+    conn.execute(
+        "INSERT INTO alertas
+            (evento_origem_id, servico_id, tipo_evento, contagem, manifestado, aberto_em,
+             fim_janela_debounce, resolvido_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        rusqlite::params![
+            evento_id,
+            servico_id,
+            tipo_evento,
+            contagem,
+            if manifestado { 1 } else { 0 },
+            aberto_em.to_rfc3339(),
+            fim_janela.to_rfc3339(),
+            resolvido_em,
+        ],
+    )
+    .expect("semear Alerta no SQLite de teste");
+    conn.last_insert_rowid()
+}
+
+/// A reconstrução do bootstrap lê `SELECT * FROM alertas WHERE resolvido_em IS NULL` **sem**
+/// filtrar por janela expirada (design seção 5.1/25): um episódio cuja contagem já fechou continua
+/// no mapa, e um episódio resolvido não volta. `contagem`, `manifestado` e os limites da janela
+/// são restaurados das colunas da linha.
+#[test]
+fn reconstrucao_alertas_abertos_restaura_episodios_nao_resolvidos() {
+    const SERVICO_ABERTO: i64 = 81;
+    const SERVICO_EXPIRADO: i64 = 82;
+
+    let (conn, conn_motor) = abrir_banco_compartilhado("reconstrucao");
+    for id in [SERVICO_ABERTO, SERVICO_EXPIRADO] {
+        inserir_servico_teste(
+            &conn,
+            id,
+            &format!("servico-{id}"),
+            "processo",
+            &AlvoColeta::Processo {
+                nome_ou_pid: "nginx".into(),
+            },
+            60,
+            10,
+            None,
+            true,
+        );
+    }
+
+    let id_aberto = semear_alerta(&conn, SERVICO_ABERTO, "queda_servico", 4, true, 120, None);
+    let id_expirado = semear_alerta(
+        &conn,
+        SERVICO_EXPIRADO,
+        "falha_coleta",
+        2,
+        false,
+        -120,
+        None,
+    );
+    // Mesmo par do primeiro, mas resolvido: não pode reaparecer no mapa.
+    semear_alerta(
+        &conn,
+        SERVICO_ABERTO,
+        "queda_servico",
+        9,
+        true,
+        120,
+        Some("2026-01-01T00:00:00Z"),
+    );
+
+    let motor = MotorEventos::new(conn_motor);
+    let mapa = motor.alertas_abertos();
+    assert_eq!(
+        mapa.len(),
+        2,
+        "apenas os dois episódios não resolvidos devem ser reconstruídos"
+    );
+
+    let alerta = mapa
+        .get(&(SERVICO_ABERTO, "queda_servico".to_string()))
+        .expect("episódio aberto ausente do mapa");
+    assert_eq!(alerta.alerta_id, id_aberto);
+    assert_eq!(alerta.contagem, 4);
+    assert!(alerta.manifestado);
+    assert!(
+        alerta.fim_contagem > alerta.inicio_contagem,
+        "fim da janela deve ser restaurado depois do início"
+    );
+    assert!(
+        alerta.fim_contagem > Instant::now(),
+        "janela ainda vigente deve continuar no futuro"
+    );
+
+    let expirado = mapa
+        .get(&(SERVICO_EXPIRADO, "falha_coleta".to_string()))
+        .expect("episódio com janela expirada NÃO deve ser descartado pela reconstrução");
+    assert_eq!(expirado.alerta_id, id_expirado);
+    assert_eq!(expirado.contagem, 2);
+    assert!(!expirado.manifestado);
+    assert!(
+        expirado.fim_contagem < Instant::now(),
+        "janela expirada deve permanecer no passado, sem reabrir o episódio"
+    );
+}
+
+/// Envia um `ResultadoColeta` pelo canal real e deixa o Motor_Eventos drená-lo até o fim.
+/// Devolve o motor para que o teste também inspecione o mapa em memória após o processamento.
+async fn processar_resultado(conn: Connection, resultado: ResultadoColeta) -> MotorEventos {
+    let (remetente, receptor) = mpsc::channel::<ResultadoColeta>(4);
+    remetente
+        .send(resultado)
+        .await
+        .expect("produtor não conseguiu enviar ao canal único");
+    drop(remetente);
+
+    let mut motor = MotorEventos::new(conn);
+    motor.executar(receptor).await;
+    motor
+}
+
+fn queda_servico(servico_id: i64) -> ResultadoColeta {
+    ResultadoColeta {
+        servico_id,
+        tipo_verificacao: "processo",
+        resultado: Ok(EstadoColetado::ComProblema {
+            motivo: "nginx fora".to_string(),
+        }),
+        coletado_em: Instant::now(),
+    }
+}
+
+/// Um Evento repetido chegando logo após reiniciar o Núcleo é agrupado no episódio reconstruído:
+/// a contagem sobe, mas nenhum Alerta novo é criado (design seção 5.2, Opção B).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn evento_repetido_pos_restart_agrupa_em_alerta_existente() {
+    const SERVICO_ID: i64 = 83;
+
+    let (conn, conn_motor) = abrir_banco_compartilhado("agrupa");
+    inserir_servico_teste(
+        &conn,
+        SERVICO_ID,
+        "nginx",
+        "processo",
+        &AlvoColeta::Processo {
+            nome_ou_pid: "nginx".into(),
+        },
+        60,
+        10,
+        None,
+        true,
+    );
+    let id_aberto = semear_alerta(&conn, SERVICO_ID, "queda_servico", 2, true, 300, None);
+
+    let motor = processar_resultado(conn_motor, queda_servico(SERVICO_ID)).await;
+
+    let (total, contagem): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), MAX(contagem) FROM alertas WHERE resolvido_em IS NULL",
+            [],
+            |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        )
+        .expect("consultar alertas abertos");
+    assert_eq!(total, 1, "o restart não pode duplicar o Alerta aberto");
+    assert_eq!(
+        contagem, 3,
+        "a ocorrência repetida deve incrementar a contagem"
+    );
+
+    let mapa = motor.alertas_abertos();
+    assert_eq!(mapa.len(), 1);
+    let alerta = mapa
+        .get(&(SERVICO_ID, "queda_servico".to_string()))
+        .expect("episódio reconstruído desapareceu do mapa");
+    assert_eq!(
+        alerta.alerta_id, id_aberto,
+        "o Alerta original deve ser reaproveitado"
+    );
+    assert_eq!(
+        alerta.contagem, 3,
+        "mapa em memória e SQLite não podem divergir"
+    );
+    assert!(alerta.manifestado);
+}
+
+/// Mesmo cenário, mas com `fim_janela_debounce` já expirado: a contagem congela e, ainda assim,
+/// nenhum Alerta novo é criado — o episódio aberto é a unidade de supressão (design seção 25).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn evento_repetido_apos_fim_da_janela_nao_cria_alerta_novo() {
+    const SERVICO_ID: i64 = 84;
+
+    let (conn, conn_motor) = abrir_banco_compartilhado("expirado");
+    inserir_servico_teste(
+        &conn,
+        SERVICO_ID,
+        "nginx",
+        "processo",
+        &AlvoColeta::Processo {
+            nome_ou_pid: "nginx".into(),
+        },
+        60,
+        10,
+        None,
+        true,
+    );
+    let id_aberto = semear_alerta(&conn, SERVICO_ID, "queda_servico", 2, true, -60, None);
+
+    let motor = processar_resultado(conn_motor, queda_servico(SERVICO_ID)).await;
+
+    let (total, contagem): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), MAX(contagem) FROM alertas WHERE resolvido_em IS NULL",
+            [],
+            |linha| Ok((linha.get(0)?, linha.get(1)?)),
+        )
+        .expect("consultar alertas abertos");
+    assert_eq!(total, 1, "janela expirada não abre outro Alerta");
+    assert_eq!(contagem, 2, "contagem congelada ao fim da janela");
+
+    let mapa = motor.alertas_abertos();
+    assert_eq!(mapa.len(), 1);
+    let alerta = mapa
+        .get(&(SERVICO_ID, "queda_servico".to_string()))
+        .expect("episódio com janela expirada desapareceu do mapa");
+    assert_eq!(alerta.alerta_id, id_aberto);
+    assert_eq!(
+        alerta.contagem, 2,
+        "a contagem em memória também deve ficar congelada"
     );
 }
