@@ -1,11 +1,12 @@
 use ciclops_core::coletores::registro::RegistroColetores;
-use ciclops_core::eventos::{EstadoAmbiente, VerificadorInicial};
-use ciclops_core::modelo::AlvoColeta;
+use ciclops_core::eventos::{EstadoAmbiente, MotorEventos, VerificadorInicial, CAPACIDADE_CANAL};
+use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
 use rusqlite::Connection;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
-use tracing::info;
+use tokio::sync::mpsc;
+use tracing::{error, info};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tracing_subscriber::fmt()
@@ -16,7 +17,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .init();
 
     // 1. Inicializa persistência SQLite e migrações
-    let conn = persistencia::abrir_conexao(None)?;
+    let caminho_banco = persistencia::caminho_padrao_banco()?;
+    let conn = persistencia::abrir_conexao(Some(&caminho_banco))?;
+    // O Motor_Eventos tem sua própria conexão: ele é o único escritor de eventos/alertas,
+    // sem partilhar lock com as tarefas de Coletor (design seção 5.1).
+    let conn_motor = persistencia::abrir_conexao(Some(&caminho_banco))?;
     let conn_arc = Arc::new(Mutex::new(conn));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -48,6 +53,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Resumo inicial do Estado_Ambiente pronto"
         );
 
+        // 3. Canal único de coletas e tarefa de vida longa do Motor_Eventos (design seção 5.1)
+        // Todas as tarefas de Coletor (até 50) apenas clonarão `remetente_raiz` e enviarão
+        // `ResultadoColeta`; nenhuma delas escreve em AlertasAbertos/eventos/alertas.
+        let (remetente_raiz, receptor) = mpsc::channel::<ResultadoColeta>(CAPACIDADE_CANAL);
+        let mut motor = MotorEventos::new(conn_motor);
+        let tarefa_motor = tokio::spawn(async move {
+            motor.executar(receptor).await;
+        });
+        info!(
+            capacidade = CAPACIDADE_CANAL,
+            "Canal único de ResultadoColeta criado; Motor_Eventos consumindo"
+        );
+
         // Aguarda sinal de encerramento (Ctrl+C ou SIGTERM)
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -56,6 +74,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ = aguardar_sigterm() => {
                 info!("Sinal SIGTERM recebido");
             }
+        }
+
+        // Descarta o remetente raiz e deixa o motor drenar o que restou no canal.
+        drop(remetente_raiz);
+        if let Err(erro) = tarefa_motor.await {
+            error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
         }
 
         info!("ciclops-core encerrando de forma limpa");
