@@ -5,17 +5,20 @@
 //! única a possuir esse estado e a conexão SQLite do caminho de decisão, que por isso não
 //! precisa de `Mutex`/`RwLock`: a exclusividade vem de ser o único consumidor do canal.
 //!
-//! Esta é a base estrutural da tarefa 3.1. As tarefas seguintes (3.3 a 3.17) acrescentam
-//! classificação, persistência, política e efeitos dentro deste mesmo consumidor; nenhuma delas
-//! precisará introduzir lock compartilhado. A única leitura de SQLite fora do consumidor acontece
-//! uma vez no bootstrap, para reconstruir `EstadoServicos` (design seção 5.1, tarefa 3.2).
+//! A classificação (tarefa 3.3) e a gravação do Evento em `eventos` (tarefa 3.4) acontecem dentro
+//! deste mesmo consumidor, antes de qualquer decisão de Alerta/notificação — "logar primeiro,
+//! notificar depois" (design seção 5.2). As tarefas seguintes acrescentam a política e os efeitos
+//! neste mesmo ponto, sem introduzir lock compartilhado. A única leitura de SQLite fora do
+//! consumidor acontece uma vez no bootstrap, para reconstruir `EstadoServicos` (design seção 5.1,
+//! tarefa 3.2).
 
+use crate::eventos::{classificar, registrar_evento};
 use crate::modelo::{
     AlertasAbertos, EstadoColetado, EstadoServicos, ResultadoColeta, UltimoResultadoConhecido,
 };
 use rusqlite::{Connection, OptionalExtension};
 use tokio::sync::mpsc::Receiver;
-use tracing::debug;
+use tracing::{debug, error};
 
 /// Capacidade do canal único criado no bootstrap. Com no máximo 50 Coletores concorrentes,
 /// 1024 resultados pendentes absorvem picos sem obrigar os produtores a esperar na maior parte
@@ -24,9 +27,10 @@ pub const CAPACIDADE_CANAL: usize = 1024;
 
 /// Ponto de extensão do processamento de cada `ResultadoColeta`.
 ///
-/// A implementação padrão só registra a chegada do item (tarefa 3.1); as tarefas 3.3+ trocam
-/// este passo pela classificação, persistência, política e efeitos, sempre dentro da única
-/// tarefa consumidora. Os testes injetam um processador que observa o que foi entregue.
+/// A implementação padrão só registra a chegada do item. A classificação e a persistência do
+/// Evento (tarefas 3.3/3.4) já vivem no Motor_Eventos, antes desta chamada; as tarefas seguintes
+/// acrescentam a política e os efeitos também dentro da única tarefa consumidora. Os testes
+/// injetam um processador que observa o que foi entregue.
 pub trait ProcessadorResultado: Send {
     fn processar(&mut self, resultado: ResultadoColeta);
 }
@@ -94,10 +98,8 @@ fn reconstruir_estado_servicos(conn: &Connection) -> rusqlite::Result<EstadoServ
 
 /// Único dono do estado do caminho de decisão; não é compartilhado com nenhuma outra tarefa.
 pub struct MotorEventos {
-    /// Conexão exclusiva do caminho de decisão. Usada na reconstrução inicial (antes de entrar
-    /// no struct); a tarefa 3.4 passará a gravar `eventos` e `alertas` aqui, sem
-    /// `Arc<Mutex<Connection>>`.
-    #[allow(dead_code)]
+    /// Conexão exclusiva do caminho de decisão: usada na reconstrução inicial e, a partir da
+    /// tarefa 3.4, para gravar `eventos` (append-only), sem `Arc<Mutex<Connection>>`.
     conn: Connection,
     /// Episódios de Alerta ainda não resolvidos — reconstruído do SQLite na tarefa 3.5.
     alertas_abertos: AlertasAbertos,
@@ -140,9 +142,46 @@ impl MotorEventos {
         debug!("Canal de coletas encerrado; Motor_Eventos finalizando");
     }
 
-    /// Único ponto onde um `ResultadoColeta` é tratado. As próximas tarefas estendem aqui,
-    /// sempre com `&mut self` e sem locks sobre os mapas.
+    /// Único ponto onde um `ResultadoColeta` é tratado. A ordem é fixada pelo design seção 5.2:
+    /// classificar com o estado anterior → registrar o Evento (nó `LOG`, sempre que houver
+    /// transição) → atualizar `EstadoServicos` → decisão de Alerta/efeitos (tarefas seguintes).
+    /// Sem locks: este método só é chamado pelo único consumidor do canal.
     fn processar(&mut self, resultado: ResultadoColeta) {
+        let anterior = self
+            .estado_servicos
+            .get(&resultado.servico_id)
+            .cloned()
+            .unwrap_or(UltimoResultadoConhecido::SemDados);
+        let tipo_evento = classificar(&resultado.resultado, &anterior);
+
+        // Nó `LOG`: grava ANTES de qualquer decisão de Alerta ou notificação, inclusive para
+        // Eventos Informativos (Req 4.4/6.1). Um tipo sem transição (None) não gera linha alguma.
+        if let Some(tipo_evento) = tipo_evento {
+            match registrar_evento(&self.conn, &resultado, tipo_evento) {
+                Ok(evento) => debug!(
+                    evento_id = evento.id,
+                    tipo_evento, "Evento classificado persistido antes da decisão de Alerta"
+                ),
+                Err(erro) => error!(
+                    servico_id = resultado.servico_id,
+                    tipo_evento,
+                    erro = ?erro,
+                    "falha ao registrar Evento classificado em eventos"
+                ),
+            }
+        }
+
+        // Depois de cada chamada a `classificar`, o estado em memória passa a refletir o resultado
+        // recém-processado — também quando não houve transição (design seção 5.1). É o que permite
+        // detectar a recuperação seguinte sem reler o SQLite durante a operação normal.
+        let novo_estado = match &resultado.resultado {
+            Err(_) => UltimoResultadoConhecido::UltimaFalhaColeta,
+            Ok(estado) => UltimoResultadoConhecido::UltimoSucesso(estado.clone()),
+        };
+        self.estado_servicos
+            .insert(resultado.servico_id, novo_estado);
+
+        // Ponto de extensão/observação: continua intacto para os testes e para as tarefas 3.5+.
         self.processador.processar(resultado);
     }
 
