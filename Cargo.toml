@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/sttd",
+    "crates/quickbar",
+    "crates/console/src-tauri",
+    "crates/ipc-proto",
+    "crates/nlu-client",
+]

@@ -1,0 +1,8 @@
+[package]
+name = "ciclops-console"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ciclops-ipc-proto = { path = "../../ipc-proto" }
+ciclops-nlu-client = { path = "../../nlu-client" }

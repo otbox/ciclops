@@ -1,0 +1,46 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": 1,
+      "severity": "HIGH",
+      "title": "Sem mecanismo de exclusão mútua/serialização para o Motor_Eventos sob Coletores concorrentes",
+      "location": "design.md seção 5.1 (EstadoDebounce), seção 7 (RegistroColetores/tokio::spawn), seção 10 (carga de referência P13: até 50 Coletores concorrentes)",
+      "problem": "A Política_Atenção é função pura e testável isoladamente (seção 5.4), mas o documento nunca especifica quem chama essa função nem com que garantia de exclusividade quando resultados de até 50 verificações concorrentes (tokio::spawn, 2 worker_threads) chegam ao mesmo tempo. Não há Mutex, RwLock nem canal único (mpsc)/ator protegendo o HashMap EstadoDebounce ou as escritas em eventos/alertas no SQLite — em contraste com a seção 6.5, que resolve o mesmo tipo de problema para espeak-ng com uma fila mpsc e uma única tarefa consumidora. Sem isso, o determinismo da Política_Atenção (Requisito 6.7, critério central pedido pelo usuário) não é garantido em runtime, só em teste unitário isolado.",
+      "fix": "Especificar um único ponto de serialização: um tokio::sync::mpsc::channel<ResultadoColeta> consumido por uma única tarefa de vida longa (o Motor_Eventos), que aplica processar_evento, persiste e dispara efeitos, no mesmo padrão já usado na seção 6.5. As tarefas de Coletor só enviam o resultado ao canal, nunca tocam EstadoDebounce ou o SQLite diretamente."
+    },
+    {
+      "id": 2,
+      "severity": "MEDIUM",
+      "title": "Requisitos 13.2 e 13.3 sem estrutura de dados ou arquitetura correspondente",
+      "location": "design.md seção 9.2 (esquema SQL), seção 7 (Permissao/fn permissoes()); requirements.md Requisito 13.2 e 13.3",
+      "problem": "Requisito 13.2 (desabilitar um Coletor/Integração inteiro, não um Serviço_Monitorado individual) não tem tabela/coluna no esquema — só existe 'ativo' por Serviço_Monitorado (Requisito 10.2), um conceito diferente. Requisito 13.3 (permitir restringir, por tipo de Evento, se dispara fala/visual/só-log, dentro dos limites da Severidade) não tem coluna equivalente em config_tipo_evento, que só tem severidade_padrao/debounce_segundos/regra_contagem. Nenhuma das duas lacunas está declarada em 'Fora de escopo' (seção 16).",
+      "fix": "Adicionar tabela integracoes_habilitadas (tipo_verificacao TEXT PRIMARY KEY, habilitado INTEGER NOT NULL DEFAULT 1), consultada pelo RegistroColetores antes de despachar uma verificação. Adicionar a config_tipo_evento as colunas permite_notificacao_visual e permite_resposta_falada (INTEGER NOT NULL DEFAULT 1), consultadas no nó MARCAV junto da Severidade, só podendo restringir, nunca estender."
+    },
+    {
+      "id": 3,
+      "severity": "MEDIUM",
+      "title": "Parâmetros reais da chamada Notify (D-Bus) nunca especificados, embora o Requisito 8.3 dependa exatamente deles",
+      "location": "design.md seção 5.2 (nó MARCAV), seção 8.3, seção 11, seção 15; requirements.md Requisito 8.1 e 8.3",
+      "problem": "O documento cita Notify/replaces_id/CloseNotification várias vezes mas nunca especifica os parâmetros reais (app_name, summary, body, hints, expire_timeout). O Requisito 8.3 exige que uma notificação Crítica não desapareça só por tempo — isso só é garantido se expire_timeout for 0 (ou hint de urgência equivalente) para Eventos Críticos; sem essa decisão no design, a implementação pode usar o timeout padrão do servidor e violar 8.3 silenciosamente, sem nenhum teste listado na seção 15 para detectar isso. O mapeamento do Requisito 8.1 (Severidade/origem/Coletor na notificação) para summary/body/hints também não é mostrado.",
+      "fix": "Especificar a assinatura real: Notify(app_name='Ciclops', replaces_id, app_icon=<variante por Severidade>, summary='<Severidade>: <Serviço>', body='<motivo> — via <Coletor>', actions=[], hints={'urgency': 1|2}, expire_timeout=0 se Crítico). Adicionar teste de integração na seção 15 verificando expire_timeout==0 para todo Evento Crítico via NotificationSink falso."
+    },
+    {
+      "id": 4,
+      "severity": "MEDIUM",
+      "title": "Transporte do áudio de treino da Palavra_Chave contradiz a razão de ser do protocolo binário do STT e não está no catálogo de mensagens IPC",
+      "location": "design.md seção 4 ('Fluxo de treino da Palavra_Chave') vs. seção 6.3 (framing binário) e seção 8.1 (catálogo de mensagens NDJSON)",
+      "problem": "Seção 4 diz que o Console envia os buffers de áudio de treino 'ao Núcleo por IPC', mas o único IPC Console<->Núcleo é o socket NDJSON da seção 8.1. A seção 6.3 justifica explicitamente não usar NDJSON para áudio ('evita qualquer ambiguidade com dados binários'); a seção 4 reintroduz esse mesmo problema sem resolvê-lo (sem Base64, sem canal binário dedicado, sem mensagem 'treinar_palavra_chave' no catálogo da seção 8.1). Bloqueia a implementação do treino, pré-requisito do motor de wake word escolhido (rustpotter exige amostras de voz do Usuário) para a Prioridade 5 do MVP.",
+      "fix": "Decidir e documentar uma opção: (a) Base64 dentro de uma nova mensagem JSON {'tipo':'treinar_palavra_chave','id':'<uuid>','amostras':['<base64 PCM>',...]}; ou (b) reaproveitar o framing binário por tamanho da seção 6.3 num canal auxiliar fora do NDJSON. Adicionar o tipo escolhido ao catálogo da seção 8.1."
+    },
+    {
+      "id": 5,
+      "severity": "NIT",
+      "title": "Data/versão de última publicação do rustpotter apresentada como fato, sem a marcação 'a confirmar' usada no resto do documento",
+      "location": "design.md seção 4, parágrafo 'Risco de manutenção'",
+      "problem": "O documento afirma como fato que a última publicação do rustpotter no crates.io é a 3.0.2, de 2023-10-01, mas o acesso a crates.io está bloqueado nesta sessão (reconfirmado nesta revisão via curl, HTTP 403) e não há como essa data ter sido verificada agora — inconsistente com a marcação 'a confirmar' usada em todo o resto do documento para o mesmo tipo de limitação (ex.: estimativas de RSS, cold-start do egui).",
+      "fix": "Adicionar a mesma marcação: 'última publicação conhecida (não verificada nesta sessão por crates.io estar bloqueado — a confirmar na implementação): 3.0.2, 2023-10-01'."
+    }
+  ],
+  "reviewDoc": "/home/otbox/CoisasSimples/.kiro/specs/ciclops/design-review.md"
+}

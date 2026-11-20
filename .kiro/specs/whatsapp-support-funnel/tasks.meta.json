@@ -1,0 +1,2748 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Criar a estrutura de pastas e o package.json de `funil/`": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119066957
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119312590
+      }
+    ],
+    "1.2 [AGUARDA APROVAÇÃO: D-G] Preparar a proposta de commit de referência no wh-bot": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119320540
+      }
+    ],
+    "1.3 [AGUARDA APROVAÇÃO: D-G] Copiar os módulos reutilizados para `vendor/wh-bot/src/`": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119334058
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119383546
+      }
+    ],
+    "1.4 [PROVISÓRIO: D-D] [LABORATÓRIO: D22] [PROVISÓRIO: D-F] Criar o `funil.json` de exemplo com os valores padrão": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119392553
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119443426
+      }
+    ],
+    "1.5 [PROVISÓRIO: D-D] [PROVISÓRIO: D-F] Implementar o validador de `funil.json` em `src/config/funil-config.js`": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119449974
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119564338
+      }
+    ],
+    "1.6 Escrever teste de propriedade para a validação de configuração": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119572339
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119653122
+      }
+    ],
+    "1.7 [PROVISÓRIO: D-F] Implementar a guarda de produção do Aviso_Privacidade": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119657405
+      },
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119720709
+      }
+    ],
+    "1.8 Escrever testes de exemplo para a guarda de produção": [
+      {
+        "executionId": "7800688d-c690-445d-acec-6bca3cd15d51",
+        "chatSessionId": "sess_04d55e72-36b7-4416-8329-7c33583d6477",
+        "timestamp": 1793119744442
+      }
+    ],
+    "1.9 Carregar a configuração do ambiente sobre `loadConfig` do wh-bot": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212810489
+      },
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212988910
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213038404
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793213135910
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793213449108
+      }
+    ],
+    "1.10 Manter o `scrub` de segredos somente nos logs": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212811680
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213039807
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793213470429
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225390458
+      }
+    ],
+    "1.11 Definir as portas locais: Portal em 127.0.0.1 na porta `portal.porta`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212812140
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213041197
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225397396
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225551390
+      }
+    ],
+    "1.13 Configurar o runner de testes e a marcação das propriedades": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212812748
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213044123
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225665613
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225811424
+      }
+    ],
+    "1.14 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212813286
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213045502
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225818247
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225928066
+      }
+    ],
+    "2.1 Abrir o banco SQLite com os PRAGMAs do design": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212813593
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213046835
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225934253
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226259253
+      }
+    ],
+    "2.2 Criar o helper de transação com `BEGIN IMMEDIATE` e ROLLBACK completo": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212814070
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213048181
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226266825
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226415491
+      }
+    ],
+    "2.3 Criar a tabela `schema_versao` e a aplicação de migrações": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212814547
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213049621
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226422630
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226616433
+      }
+    ],
+    "2.4 Criar a migração `001-inicial.sql` com as tabelas de configuração, operador e sessão": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212815144
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213051051
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226621888
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226811710
+      }
+    ],
+    "2.5 Criar as tabelas `cliente` e `atendimento`, com CHECKs e índices de Atendimento aberto e Fila": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212815688
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213052437
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226819522
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226975267
+      }
+    ],
+    "2.6 Criar a tabela `mensagem` com CHECKs de direção e de status e a deduplicação por (chat_jid, whatsapp_id)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212816246
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213053805
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793226980192
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227143352
+      }
+    ],
+    "2.7 Criar as tabelas `fila_saida`, `tentativa_envio`, `limitador_estado` e `envio_diario`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212816790
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213055156
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227149494
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227468004
+      }
+    ],
+    "2.8 Criar as tabelas `solicitacao_titular` e `arquivo_pendente_exclusao`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212817068
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213056522
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227476639
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227650895
+      }
+    ],
+    "2.9 [PROVISÓRIO: D-F] Criar a tabela `registro_auditoria` e seus índices, sem chave estrangeira para Atendimento e Mensagem": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212817444
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213057887
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227663958
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793227860887
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229478826
+      }
+    ],
+    "2.10 Inserir as linhas iniciais das tabelas de controle": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212817982
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213059284
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229444970
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229718104
+      }
+    ],
+    "2.11 Criar a função de contador monotônico para `fila` e `numero_atendimento`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212818506
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213060655
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229719102
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229987980
+      }
+    ],
+    "2.12 Escrever teste de propriedade para CP-1 sobre o índice de Atendimento aberto": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212818974
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213062050
+      },
+      {
+        "executionId": "aa6e998f-0e6e-4f19-b595-52e382840068",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793229996335
+      },
+      {
+        "executionId": "66abbf85-85c8-4bba-a935-462c8af39e27",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793236912850
+      }
+    ],
+    "2.13 Escrever teste de propriedade para CP-12 sobre a deduplicação": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212819748
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213063504
+      },
+      {
+        "executionId": "66abbf85-85c8-4bba-a935-462c8af39e27",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793236919845
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793286506307
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793286646373
+      }
+    ],
+    "2.15 Implementar o backup diário do banco com `db.backup()`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212820540
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213066683
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793286834643
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287022702
+      }
+    ],
+    "2.17 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212821167
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213069453
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287191821
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287353406
+      }
+    ],
+    "3.1 Criar a tabela TRANSICOES e a função `proximaTransicao` em `src/dominio/transicoes.js`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212822519
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213070869
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287380123
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287529224
+      }
+    ],
+    "3.3 Implementar o registro de auditoria dentro da transação": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212823902
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213073648
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287674502
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287855039
+      }
+    ],
+    "3.4 Implementar o aplicador de transição com condição de estado e de responsável": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212825319
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213075049
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287860606
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288143869
+      }
+    ],
+    "3.5 Implementar assumir com atribuição atômica": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212826721
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213076499
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288150396
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288391731
+      }
+    ],
+    "3.6 Escrever teste de propriedade para CP-2 sobre atribuição concorrente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212828101
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213077870
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288397413
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288584792
+      }
+    ],
+    "3.7 Implementar transferir entre Operadores": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212829386
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213079383
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288586301
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288773923
+      }
+    ],
+    "3.8 Implementar devolver à Fila": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212830801
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213080763
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288774454
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288941093
+      }
+    ],
+    "3.9 Implementar a devolução automática na desativação de Operador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212832302
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213082200
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793288941736
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289132609
+      }
+    ],
+    "3.10 Implementar encerrar": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212833684
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213083564
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289133749
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289347686
+      }
+    ],
+    "3.11 Retirar da Fila_Saida as mensagens pendentes ao encerrar": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212835017
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213085074
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289347307
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289554030
+      }
+    ],
+    "3.13 Implementar reabrir em até 24 horas": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212836371
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213088189
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289683903
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289931194
+      }
+    ],
+    "3.14 Escrever teste de propriedade para CP-14 sobre reabertura": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212837714
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213089899
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213091219
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289930959
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290150612
+      }
+    ],
+    "3.15 Escrever teste de propriedade para CP-3 sobre transições só pela tabela": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212839019
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213092507
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213093777
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290150987
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290553112
+      }
+    ],
+    "3.16 Escrever teste de propriedade para CP-8 sobre o registro de ações": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212840598
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213095112
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213096352
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290553849
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290712816
+      }
+    ],
+    "3.17 Escrever teste de propriedade para CP-10 sobre atomicidade da auditoria": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212842090
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213097620
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213098969
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793290713384
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306361994
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306483263
+      }
+    ],
+    "3.18 Implementar a listagem da Fila em ordem de entrada": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212843504
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213100293
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213101530
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306484173
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306662461
+      }
+    ],
+    "3.19 Escrever teste de propriedade para CP-13 sobre a Fila": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212844895
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213102807
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213104064
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306661389
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306822707
+      }
+    ],
+    "3.20 [PROVISÓRIO: D-C] Abrir Atendimento a partir de mensagem de Cliente de qualquer tipo": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212846508
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213105320
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213106572
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793306823685
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793307018325
+      }
+    ],
+    "3.21 Mudar para Em atendimento com a nova mensagem do Cliente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212847821
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213107828
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213109101
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793307019144
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793307197950
+      }
+    ],
+    "3.22 [PROVISÓRIO: D-B] Validar o texto da resposta e isolar a regra de link": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212849029
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213110352
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213111616
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793307197003
+      }
+    ],
+    "3.24 Registrar mensagem de saída com verificação de estado e de responsável": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212850201
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213115387
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213116624
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793312657910
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793312982193
+      }
+    ],
+    "3.25 Reenviar mensagem com Status_Entrega falhou": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212851498
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213117877
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213119183
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793312980984
+      }
+    ],
+    "3.26 Aplicar o Status_Entrega monotônico": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212852965
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213120511
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213121842
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793312993831
+      }
+    ],
+    "3.27 Escrever teste de propriedade para CP-7 sobre status monotônico": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212854442
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213123093
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213124363
+      }
+    ],
+    "3.28 Escrever teste de propriedade para CP-15 sobre envio permitido": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212855826
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213125689
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213126939
+      }
+    ],
+    "3.29 Escrever teste de propriedade para CP-9 sobre recusas sem efeito": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212857009
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213128214
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213129488
+      }
+    ],
+    "3.30 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212858273
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213130827
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213132171
+      }
+    ],
+    "4.1 Implementar os passos 0a a 0c da ordem de decisão": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212859840
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213133406
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213134649
+      }
+    ],
+    "4.2 Implementar o passo 1: deduplicação por (chat_jid, whatsapp_id)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212861040
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213137154
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213138385
+      }
+    ],
+    "4.3 Implementar o passo 2: filtro de grupo, transmissão, newsletter e status": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212862573
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213139655
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213140939
+      }
+    ],
+    "4.4 Implementar o passo 3: encaminhar mensagens do Administrador às funções pessoais": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212864196
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213142211
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213143460
+      }
+    ],
+    "4.5 Implementar o passo 4: responder /ru de qualquer remetente sem gravar nada": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212865598
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213144762
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213146042
+      }
+    ],
+    "4.6 Escrever teste de propriedade para CP-11 sobre mensagens pessoais e /ru": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212866901
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213147293
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213148563
+      }
+    ],
+    "4.7 Escrever teste de propriedade para CP-12 no nível de domínio": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212868417
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213149797
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213151233
+      }
+    ],
+    "4.8 Criar ou anexar Atendimento a partir da mensagem do Cliente (passo 5)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212869801
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213152519
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213153805
+      }
+    ],
+    "4.9 [PROVISÓRIO: D-C] Classificar o tipo da mensagem e abrir Atendimento para mídia": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212871217
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213155929
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213157433
+      }
+    ],
+    "4.10 Registrar só o tipo para PDF acima do limite, documento que não é PDF e mídia": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212872716
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213158801
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213160142
+      }
+    ],
+    "4.11 Validar o PDF antes e depois do download": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212874137
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213161555
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213162794
+      }
+    ],
+    "4.12 Armazenar PDF em disco com as regras do design 4.3": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212875513
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213164031
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213165312
+      }
+    ],
+    "4.13 Montar o fluxo do PDF: metadados, download, armazenamento e estado final": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212876848
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213166523
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213167689
+      }
+    ],
+    "4.14 Escrever teste de propriedade para CP-20 sobre PDF inválido": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212878227
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213168902
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213170068
+      }
+    ],
+    "4.16 [PROVISÓRIO: D-B] Tratar link do Cliente como texto": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212879638
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213173676
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213175059
+      }
+    ],
+    "4.17 [PROVISÓRIO: D-D] Processar eventos `append` de Clientes dentro da janela de 10 minutos": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212881094
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213176324
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213177525
+      }
+    ],
+    "4.18 [PROVISÓRIO: D-F] Enviar o Aviso_Privacidade no primeiro contato": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212882597
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213178703
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213179871
+      }
+    ],
+    "4.19 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212884082
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213181088
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213182344
+      }
+    ],
+    "5.1 Despachar a Fila_Saida em ordem, por Cliente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212885360
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213183547
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213184729
+      }
+    ],
+    "5.2 Aplicar o intervalo mínimo entre inícios de tentativa": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212887080
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213185893
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213187062
+      }
+    ],
+    "5.3 [DECIDIDO PELO USUÁRIO: sem teto diário de envios] Contar as tentativas do dia para o relatório, sem limite": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212888704
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213188259
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213189422
+      }
+    ],
+    "5.4 [LABORATÓRIO: D22] Pausar envios por código de restrição e liberar só pelo Administrador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212890582
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213190597
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213191762
+      }
+    ],
+    "5.5 [PROVISÓRIO: D-E] Aplicar a política de tentativas: 30 segundos, até 3 retentativas e intervalos crescentes": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212892030
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213192984
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213194149
+      }
+    ],
+    "5.6 [PROVISÓRIO: D-E] Registrar o resultado de cada tentativa": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212893483
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213195343
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213196624
+      }
+    ],
+    "5.7 Gravar o Status_Entrega a partir dos eventos de envio": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212894912
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213197791
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213199012
+      }
+    ],
+    "5.8 Ordenar a gravação em torno da chamada ao WhatsApp e recuperar tentativas após queda": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212896381
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213200191
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213201392
+      }
+    ],
+    "5.9 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212897891
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213202583
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213203782
+      }
+    ],
+    "6.1 Expor os três estados da Sessao_WhatsApp por callback": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212899379
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213205063
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213206244
+      }
+    ],
+    "6.2 [LABORATÓRIO: D22] Tratar os códigos de desconexão da tabela do design": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212900727
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213207427
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213208610
+      }
+    ],
+    "6.3 Aplicar o backoff de reconexão": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212902106
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213209775
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213210949
+      }
+    ],
+    "6.4 Trocar a saída do processo por estado e alerta na desconexão": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212903593
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213212119
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213213290
+      }
+    ],
+    "6.5 Garantir uma única sessão Baileys": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212904995
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213214450
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213215719
+      }
+    ],
+    "6.6 [PROVISÓRIO: D-D] Encaminhar eventos `append` ao Roteador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212906629
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213216987
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213218251
+      }
+    ],
+    "6.7 Mapear tipos de mensagem e status do Baileys para os tipos do domínio": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212908160
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213219484
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213220871
+      }
+    ],
+    "6.8 Tratar contato sem telefone conhecido (LID)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212909691
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213222177
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213223508
+      }
+    ],
+    "6.9 Iniciar e desligar o Conector na ordem do design": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212911092
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213224754
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213226123
+      }
+    ],
+    "6.10 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212912489
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213227469
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213229144
+      }
+    ],
+    "7.1 [PROVISÓRIO: D-F] Enviar o Aviso_Privacidade uma vez por Cliente, em até 60 segundos, com nova tentativa em caso de falha": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212913873
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213230472
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213231988
+      }
+    ],
+    "7.2 Registrar cada acesso a Dados_Pessoais com Operador, instante e UUID do Cliente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212915294
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213233295
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213234591
+      }
+    ],
+    "7.3 Recusar Mensagens e Dados_Pessoais transmitidos sem HTTPS ou WSS": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212916695
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213235857
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213237136
+      }
+    ],
+    "7.4 [PROVISÓRIO: D-F] Excluir Mensagens, PDFs e Dados_Pessoais 180 dias após o encerramento do Atendimento": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212918153
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213238373
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213239708
+      }
+    ],
+    "7.5 [PROVISÓRIO: D-F] Eliminar os dados do Titular a pedido, em até 15 dias corridos": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212919556
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213241001
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213242598
+      }
+    ],
+    "7.6 [PROVISÓRIO: D-F] Repetir a eliminação que falha a cada 1 hora, em até 3 tentativas": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212920994
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213243915
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213245599
+      }
+    ],
+    "7.7 Instalar a dependência de ZIP para a exportação (escolha a confirmar)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212922542
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213246904
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213248177
+      }
+    ],
+    "7.8 Gerar a exportação do Titular em ZIP legível, com os PDFs": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212924022
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213249423
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213250679
+      }
+    ],
+    "7.9 Manter a auditoria sem conteúdo, número e nome do Cliente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212925456
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213251942
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213253253
+      }
+    ],
+    "7.10 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212926874
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213254511
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213255807
+      }
+    ],
+    "8.1 Copiar os 16 módulos reutilizados do wh-bot a partir do commit 67d86ac": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212928172
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213257156
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213258511
+      }
+    ],
+    "8.2 Ligar as portas aos módulos copiados, sem editar o conteúdo deles": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212929516
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213259824
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213261200
+      }
+    ],
+    "8.3 Ligar a sincronização do ICS ao Gateway, com `notify` injetado": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212930864
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213262422
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213263678
+      }
+    ],
+    "8.4 Ligar o agendador de lembretes ao Gateway, como mensagem pessoal": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212932290
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213265074
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213266506
+      }
+    ],
+    "8.5 Compor o servidor em `src/server.js` com as ordens de partida e de desligamento": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212933666
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213267780
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213269117
+      }
+    ],
+    "8.6 Substituir o entrypoint do wh-bot por `src/server.js`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212934923
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213270418
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213271825
+      }
+    ],
+    "8.7 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212936279
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213273226
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213274550
+      }
+    ],
+    "9.1 Encaminhar mensagens do Administrador às funções pessoais": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212937710
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213275986
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213277310
+      }
+    ],
+    "9.2 Implementar /ajuda, /tarefas, /lembretes, /sync e texto livre do Administrador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212939283
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213278554
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213279799
+      }
+    ],
+    "9.3 Implementar os comandos de tarefas e lembretes do Administrador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212940655
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213281068
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213282717
+      }
+    ],
+    "9.4 Encaminhar /ru de qualquer remetente só ao módulo RU": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212941918
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213284119
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213285451
+      }
+    ],
+    "9.5 Remover a resposta RU_AJUDA a remetentes que não são o Administrador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212943256
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213286723
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213288030
+      }
+    ],
+    "9.6 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212945056
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213289354
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213290681
+      }
+    ],
+    "10.1 Implementar login com senha em scrypt e bloqueio temporário": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212946440
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213291936
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213293234
+      }
+    ],
+    "10.2 Implementar sessões com expiração de 30 minutos sem atividade": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212947843
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213294563
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213295830
+      }
+    ],
+    "10.3 Exigir token CSRF em toda requisição de escrita do Portal": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212949334
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213297178
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213298433
+      }
+    ],
+    "10.4 Criar, ativar, desativar e redefinir logins de Operador, só pelo Administrador": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212950769
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213299673
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213300961
+      }
+    ],
+    "10.5 Revogar as sessões do Operador desativado e recusar novos logins": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212952132
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213302222
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213303556
+      }
+    ],
+    "10.6 Devolver à Fila os Atendimentos abertos do Operador desativado": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212953505
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213304825
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213306094
+      }
+    ],
+    "10.7 Listar a toda a equipe os Atendimentos abertos de todos os Operadores": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212954954
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213307396
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213308775
+      }
+    ],
+    "10.8 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212956337
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213310186
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213311493
+      }
+    ],
+    "11.1 Implementar o servidor do Portal em Fastify, com telas HTML e JavaScript sem build": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212957672
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213313028
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213314363
+      }
+    ],
+    "11.2 Implementar o barramento de eventos em memória e o endpoint SSE `GET /eventos`": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212959043
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213315777
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213317145
+      }
+    ],
+    "11.3 Implementar alertas de conexão: 10 segundos após a mudança e 300 segundos de falha persistente": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212960430
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213318420
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213320065
+      }
+    ],
+    "11.4 [PROVISÓRIO: D-F] Endpoints do Portal para pedidos de acesso e eliminação do Titular, com prazo de 15 dias exibido": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212961767
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213321566
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213323061
+      }
+    ],
+    "11.5 Tela de auditoria somente leitura por Atendimento": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212963050
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213324401
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213325780
+      }
+    ],
+    "11.6 [PROVISÓRIO: D-B] Formulário de resposta do Operador, só com texto": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212964426
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213327076
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213328360
+      }
+    ],
+    "11.7 Teste de integração do fluxo principal com conexão falsa": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212965883
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213329612
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213330872
+      }
+    ],
+    "11.8 Teste de integração de queda e reconexão com envios na fila": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212967268
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213332138
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213333399
+      }
+    ],
+    "11.9 Teste de navegador do login, da Fila e do formulário de resposta": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212968883
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213334640
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213335918
+      }
+    ],
+    "11.10 [LABORATÓRIO: D22] Teste de laboratório do código de desconexão 403 com número de teste": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212970346
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213337201
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213338522
+      }
+    ],
+    "11.11 Checklist manual com telefone real (não automatizado)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212971830
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213339869
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213341227
+      }
+    ],
+    "11.12 Checkpoint - Ensure all tests pass, ask the user if questions arise.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212973151
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213342878
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213344535
+      }
+    ],
+    "12.1 Executar a suíte de testes automatizados e registrar quais passam e quais são pulados": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212974509
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213346013
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213347551
+      }
+    ],
+    "12.2 Confirmar que cada propriedade CP-1 a CP-24 tem pelo menos um teste obrigatório no arquivo": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212976034
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213349497
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213351228
+      }
+    ],
+    "12.3 Repetir a verificação byte a byte dos módulos reutilizados contra o commit 67d86ac (tarefa 8.1)": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212977464
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213352947
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213354565
+      }
+    ],
+    "12.4 Confirmar que nenhum segredo aparece no repositório e que o .gitignore cobre os arquivos sensíveis": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212978864
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213356123
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213358757
+      }
+    ],
+    "12.5 Checkpoint - A funcionalidade está pronta para revisão do usuário.": [
+      {
+        "executionId": "294a070c-4e5c-47b5-a020-e71c78309309",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793212980100
+      },
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213361664
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213363134
+      }
+    ],
+    "1.12 Escrever testes de exemplo das portas locais": [
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213042773
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225555815
+      },
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225661244
+      }
+    ],
+    "2.14 Escrever testes de exemplo para os PRAGMAs e os CHECKs": [
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213064990
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793286651664
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793286825439
+      }
+    ],
+    "2.16 Escrever testes de exemplo do backup": [
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213068057
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287028763
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287183832
+      }
+    ],
+    "3.2 Escrever testes de exemplo da tabela de transições": [
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213072251
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287537197
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287669602
+      }
+    ],
+    "3.12 Escrever testes de exemplo para o encerramento com mensagens pendentes": [
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213086543
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289554685
+      },
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793289683500
+      }
+    ],
+    "3.23 Escrever testes de exemplo para a validação de texto": [
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213112898
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213114140
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793307225764
+      },
+      {
+        "executionId": "24141818-dd41-4a93-a824-3c1518ccfcbf",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793312659401
+      }
+    ],
+    "4.15 Escrever testes de exemplo para o fluxo do PDF": [
+      {
+        "executionId": "1f3774e8-0fbc-406d-93f5-fada4a0e3ffb",
+        "chatSessionId": "sess_1b607641-4029-4749-a00e-870628e22809",
+        "timestamp": 1793213171312
+      },
+      {
+        "executionId": "e72eef24-deca-4a88-924e-bb8b4671ee2a",
+        "chatSessionId": "sess_90a7e624-5eba-4cd7-8460-2b63a8d7c2aa",
+        "timestamp": 1793213172497
+      }
+    ],
+    "1. Preparação, configuração e portas locais": [
+      {
+        "executionId": "c1c192b7-1b55-4b72-b231-67c513dd4f11",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793225928228
+      }
+    ],
+    "2. Persistência": [
+      {
+        "executionId": "5f4c438c-85a6-41d4-a841-6d49a4f2deb7",
+        "chatSessionId": "sess_a5c91382-9299-4ded-84b0-9a51862f07a3",
+        "timestamp": 1793287354947
+      }
+    ]
+  }
+}

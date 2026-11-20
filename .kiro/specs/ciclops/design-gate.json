@@ -1,0 +1,14 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "id": 1,
+      "severity": "NIT",
+      "section": "5.1, 9.2",
+      "title": "Rótulo de autorreferência inconsistente para a mesma correção do Achado 2",
+      "detail": "A correção do Achado 2 (índice idx_eventos_servico_recente) foi aplicada corretamente em dois lugares, mas com frases de autorreferência diferentes para o mesmo evento: a seção 5.1 marca a mudança como 'corrigido nesta rodada — Achado 2', enquanto a seção 9.2 marca a mesma mudança como 'corrigido na 8ª rodada — Achado 2'. Não é um erro factual (ambas se referem à mesma rodada, conforme o cabeçalho do documento), mas a variação de redação entre as duas menções da mesma correção poderia ser lida por uma rodada futura como duas correções distintas.",
+      "fix": "Uniformizar as duas menções para a mesma frase, por exemplo ambas como 'corrigido nesta rodada — Achado 2', seguindo o padrão predominante no restante do documento."
+    }
+  ],
+  "reviewDoc": "/home/otbox/CoisasSimples/.kiro/specs/ciclops/design-review.md"
+}

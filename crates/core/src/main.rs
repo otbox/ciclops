@@ -1,0 +1,116 @@
+use ciclops_core::coletores::registro::RegistroColetores;
+use ciclops_core::eventos::{EstadoAmbiente, VerificadorInicial};
+use ciclops_core::modelo::AlvoColeta;
+use ciclops_core::persistencia;
+use rusqlite::Connection;
+use std::error::Error;
+use std::sync::{Arc, Mutex};
+use tracing::info;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
+
+    // 1. Inicializa persistência SQLite e migrações
+    let conn = persistencia::abrir_conexao(None)?;
+    let conn_arc = Arc::new(Mutex::new(conn));
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+
+    runtime.block_on(async {
+        info!("ciclops-core bootstrap iniciado (runtime: 2 worker threads)");
+
+        // 2. Capacidade 1: Verificação honesta do ambiente ao iniciar (Requisito 1)
+        let servicos = {
+            let conn_guard = conn_arc.lock().unwrap();
+            carregar_servicos_ativos(&conn_guard)
+        };
+
+        let registro = RegistroColetores::new();
+        let estado_ambiente = EstadoAmbiente::new();
+        let verificador = VerificadorInicial::new(registro, estado_ambiente);
+
+        let resumo = verificador.executar(&servicos, conn_arc.clone()).await;
+        info!(
+            total = resumo.total_servicos,
+            operacionais = resumo.operacionais,
+            com_problema = resumo.com_problema,
+            indisponiveis = resumo.indisponiveis,
+            falha_verificar = resumo.falha_verificar,
+            tudo_operacional = resumo.tudo_operacional,
+            "Resumo inicial do Estado_Ambiente pronto"
+        );
+
+        // Aguarda sinal de encerramento (Ctrl+C ou SIGTERM)
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                info!("Sinal de interrupção (Ctrl+C) recebido");
+            }
+            _ = aguardar_sigterm() => {
+                info!("Sinal SIGTERM recebido");
+            }
+        }
+
+        info!("ciclops-core encerrando de forma limpa");
+    });
+
+    Ok(())
+}
+
+fn carregar_servicos_ativos(conn: &Connection) -> Vec<ciclops_core::coletores::registro::ServicoMonitorado> {
+    let mut stmt = match conn.prepare(
+        "SELECT id, nome, tipo_verificacao, alvo_json, intervalo_segundos, timeout_segundos, debounce_segundos, ativo, criado_em
+         FROM servicos_monitorados WHERE ativo = 1 ORDER BY id ASC",
+    ) {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+
+    let servicos_iter = stmt.query_map([], |row| {
+        let alvo_json: String = row.get(3)?;
+        let alvo: AlvoColeta = serde_json::from_str(&alvo_json)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+
+        let deb: Option<u32> = row.get(6)?;
+        let ativo_num: i64 = row.get(7)?;
+
+        Ok(ciclops_core::coletores::registro::ServicoMonitorado {
+            id: row.get(0)?,
+            nome: row.get(1)?,
+            tipo_verificacao: row.get(2)?,
+            alvo,
+            intervalo_segundos: row.get(4)?,
+            timeout_segundos: row.get(5)?,
+            debounce_segundos: deb,
+            ativo: ativo_num == 1,
+            criado_em: row.get(8)?,
+        })
+    });
+
+    match servicos_iter {
+        Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+#[cfg(unix)]
+async fn aguardar_sigterm() {
+    use tokio::signal::unix::{signal, SignalKind};
+    if let Ok(mut sig) = signal(SignalKind::terminate()) {
+        sig.recv().await;
+    } else {
+        std::future::pending::<()>().await;
+    }
+}
+
+#[cfg(not(unix))]
+async fn aguardar_sigterm() {
+    std::future::pending::<()>().await;
+}
