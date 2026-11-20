@@ -212,7 +212,7 @@ name = "ciclops-quickbar"
 version = "0.1.0"
 dependencies = [
  "ciclops-ipc-proto",
- "ciclops-nlu-client",
+ "regex",
 ]
 
 [[package]]
@@ -1106,6 +1106,18 @@ checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "regex"
+version = "1.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "843bc0191f75f3e22651ae5f1e72939ab2f72a4bc30fa80a066bd66edefc24d4"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
 ]
 
 [[package]]

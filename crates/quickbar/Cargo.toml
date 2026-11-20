@@ -5,4 +5,4 @@ edition = "2021"
 
 [dependencies]
 ciclops-ipc-proto = { path = "../ipc-proto" }
-ciclops-nlu-client = { path = "../nlu-client" }
+regex = "1"
