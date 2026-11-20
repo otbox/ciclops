@@ -290,7 +290,7 @@ fn teste_apos_resolucao_nova_queda_gera_novo_alerta() {
     assert!(acoes_queda_1.resposta_falada.is_some());
 
     // Recuperação → resolve o episódio.
-    let (alertas_resolvidos, acoes_recuperacao) =
+    let (mut alertas_resolvidos, acoes_recuperacao) =
         processar_evento(&mut alertas_apos_queda_1, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, agora + Duration::from_secs(50));
     assert!(acoes_recuperacao.recuperacao.is_some());
 
@@ -406,9 +406,9 @@ fn teste_politica_atencao_e_pure_determinista() {
         let mut alertas = sem_alertas();
         let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
 
-        let (apos_primeira, acoes_primeira) =
+        let (mut apos_primeira, acoes_primeira) =
             processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, inicio);
-        let (apos_segunda, acoes_segunda) =
+        let (mut apos_segunda, acoes_segunda) =
             processar_evento(&mut apos_primeira, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, inicio + Duration::from_secs(60));
         let (_, acoes_terceira) =
             processar_evento(&mut apos_segunda, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, inicio + Duration::from_secs(120));
