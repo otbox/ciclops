@@ -2,18 +2,16 @@
 //!
 //! ## Fase RED (TDD) — alvo: `processar_evento` ainda não implementada
 //!
-//! Este arquivo é a **specification test suite** da Política_Atenção: deve compilar e passar
-//! uma vez que a implementação de destino existir. No worktree atual (`branch testes/politica`,
-//! base `e44dc91`) a função **ainda não foi implementada** (tarefa 3.6 do plano SDD pendente), e
-//! por isso este arquivo **não compila**: o erro observado na fase RED é exatamente o de módulo
-//! ausente `ciclops_core::atencao::politica` (`could not find `politica` in `atencao`) — consequência
-//! direta da inexistente `crates/core/src/atencao/politica.rs` — e passa a ser, ao resolver-se o
-//! módulo, o de "cannot find function `processar_evento`" / "cannot find enum `AcaoEmitir`" para
-//! os itens que a implementação ainda não expõe. Nenhum erro de deslocamento de tipos, de paths
-//! ou de nomes de campos foi observado: o estado RED confirmado é o esperado e correto; a fase
-//! GREEN começa quando a implementação existir.
+//! Esta é a **specification test suite** da Política de Atenção: deve compilar e passar quando a
+//! implementação de destino existir. No worktree desta task (`branch testes/politica`, base
+//! `e44dc91`) a função **ainda não foi implementada**, por isso o arquivo **não compila**: o erro
+//! RED observado é o de módulo ausente `ciclops_core::atencao::politica` (`could not find
+//! `politica` in `atencao`), consequência direta de `crates/core/src/atencao/politica.rs` ainda
+//! não existir. Ao resolver-se o módulo, os erros seguintes seriam de "cannot find function
+//! `processar_evento`" / "cannot find struct `AcoesEmitir`". Nenhum erro de tipo, de path ou de
+//! nome de campo foi observado nos tipos já existentes. A fase GREEN começa com a implementação.
 //!
-//! ## Contrato codificado
+//! ## Contrato CORRIGIDO codificado (design seção 5.4, redação atualizada)
 //!
 //! ```text
 //! processar_evento(
@@ -22,30 +20,45 @@
 //!     config: &ConfigTipoEvento,                // configuração por tipo de Evento
 //!     modo_operacao: ModoOperacao,
 //!     agora: Instant,                           // clock injetado — sem leitura de relógio real, sem sleeps
-//! ) -> (AlertasAbertos, Option<AcaoEmitir>)
+//! ) -> (AlertasAbertos, AcoesEmitir)
+//!
+//! #[derive(Debug, Clone, Default, PartialEq, Eq)]
+//! pub struct AcoesEmitir {
+//!     pub notificacao_visual: Option<NotificacaoVisual>,
+//!     pub resposta_falada: Option<String>,
+//!     pub atualizacao_contagem: Option<AtualizacaoContagem>,
+//!     pub recuperacao: Option<Recuperacao>,
+//! }
 //! ```
 //!
-//! ### `AcaoEmitir` — variantes mínimas assumidas (a implementar)
+//! "Nenhuma ação" é `AcoesEmitir::default()` (todos os quatro campos `None`). Cada canal é
+//! **independente**: o nó `MARCAV` pode determinar, para o mesmo Evento Crítico, notificação
+//! visual **e** Resposta_Falada. O antigo `Option<AcaoEmitir>` não conseguia expressar isso —
+//! daí a correção do contrato pelo especificador.
 //!
-//! - [`AcaoEmitir::NotificarVisual`] { .. }: notificação visual a entregar;
-//! - [`AcaoEmitir::Falar`] { .. }: Resposta_Falada a entregar (Crítico com voz habilitada);
-//! - [`AcaoEmitir::AtualizarContagem`] { .. }: incremento de contagem (ocorrência repetida dentro
-//!   da janela de debounce);
-//! - [`AcaoEmitir::Recuperacao`] { .. }: Alerta de recuperação a emitir.
+//! ### Disciplina de asserção
+//!
+//! A suíte **não depende de nenhum campo interno** de `NotificacaoVisual`,
+//! `AtualizacaoContagem` ou `Recuperacao`: usa apenas `is_some()`/`is_none()` nos quatro campos de
+//! `AcoesEmitir` (e `assert_eq!` contra `AcoesEmitir::default()` quando nenhum efeito é devido).
+//! Os valores de estado `contagem`, `manifestado` e `fim_contagem` de `AlertaAberto` — tipos já
+//! existentes no domínio — são assertados quando são o comportamento sob teste (agrupamento,
+//! congelamento da janela, manifestação tardia). A forma dos payloads fica livre ao implementador.
 //!
 //! ## Fonte da verdade
 //!
 //! - Design: `.kiro/specs/ciclops/design.md` — seções 5.1 (estado em memória), 5.2 (fluxo com os
 //!   nós `ALERTAVEL`, `EPISODIO`, `CONTAGEM`, `MANIF`, `MODOSUP`, `CFGTIPO`, `MARCAV`, `ATUALIZA`,
-//!   `REGISTRA`, `NOVO`, `AGRUPA`), 5.3 (Regra "Resolvido": `ABERTO`/`LIMPA`/`MANI`) e 5.4
-//!   (testabilidade/pureza); seção 25 (Decisão **Opção B**: um Alerta por episódio).
+//!   `REGISTRA`, `NOVO`, `AGRUPA`), 5.3 (Regra "Resolvido": `ABERTO`/`LIMPA`/`MANI`), 5.4
+//!   (testabilidade/pureza e forma corrigida do retorno) e seção 25 (Opção B: um Alerta por
+//!   episódio).
 //! - Requisitos: `.kiro/specs/ciclops/requirements.md` — Requisitos 2 (2.1–2.4), 6 (6.1–6.5, 6.6,
 //!   6.7) e 7 (7.1–7.4).
 
 #[allow(dead_code)]
 mod apoio;
 
-use ciclops_core::atencao::politica::{processar_evento, AcaoEmitir};
+use ciclops_core::atencao::politica::{processar_evento, AcoesEmitir};
 use ciclops_core::modelo::{ConfigTipoEvento, ModoOperacao, Severidade};
 use std::time::{Duration, Instant};
 
@@ -67,12 +80,11 @@ fn teste_evento_informativo_nunca_abriu_alerta_nem_notificou() {
     let mut alertas = sem_alertas();
     let evento_informativo = evento(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, SERVICO_ID);
     let config = config_para(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO);
-    let agora = Instant::now();
 
-    let (alertas_finais, acao) = processar_evento(&mut alertas, &evento_informativo, &config, ModoOperacao::Normal, agora);
+    let (alertas_finais, acoes) = processar_evento(&mut alertas, &evento_informativo, &config, ModoOperacao::Normal, Instant::now());
 
     assert!(alertas_finais.is_empty(), "Evento Informativo não deve criar Alerta (Req 6.1)");
-    assert!(acao.is_none(), "Evento Informativo não deve emitir ação — nem notificação visual nem Resposta_Falada (Req 6.1)");
+    assert_eq!(acoes, AcoesEmitir::default(), "Evento Informativo não deve emitir efeito algum — nem visual, nem fala, nem contagem, nem recuperação (Req 6.1)");
 }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +98,7 @@ fn teste_evento_relevante_abriu_alerta_notificou_sem_falar() {
     let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
     let agora = Instant::now();
 
-    let (alertas_finais, acao) = processar_evento(&mut alertas, &evento, &config, ModoOperacao::Normal, agora);
+    let (alertas_finais, acoes) = processar_evento(&mut alertas, &evento, &config, ModoOperacao::Normal, agora);
 
     let alerta = alertas_finais
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
@@ -95,49 +107,47 @@ fn teste_evento_relevante_abriu_alerta_notificou_sem_falar() {
     assert!(alerta.manifestado, "Modo Normal não suprime: Alerta Relevante nasce manifestado");
     assert_eq!(alerta.fim_contagem, agora + Duration::from_secs(DEBOUNCE_PADRAO as u64));
 
-    assert!(matches!(acao, Some(AcaoEmitir::NotificarVisual { .. })), "Evento Relevante deve emitir notificação visual (Req 6.2)");
-    assert!(!matches!(acao, Some(AcaoEmitir::Falar { .. })), "Evento Relevante não deve emitir Resposta_Falada — só visual (Req 6.2)");
+    assert!(acoes.notificacao_visual.is_some(), "Evento Relevante deve emitir notificação visual (Req 6.2)");
+    assert!(acoes.resposta_falada.is_none(), "Evento Relevante não deve falar — só notificação visual (Req 6.2)");
+    assert!(acoes.atualizacao_contagem.is_none(), "Abertura de Alerta não é atualização de contagem");
+    assert!(acoes.recuperacao.is_none(), "Queda não emite Alerta de recuperação");
 }
 
+/// O caso que o contrato antigo (`Option<AcaoEmitir>`) não conseguia expressar: `MARCAV` determina
+/// DOIS efeitos independentes para o mesmo Evento Crítico quando ambos os canais estão habilitados.
 #[test]
-fn teste_evento_critico_emite_notificacao_visual_quando_fala_negada() {
-    let mut alertas = sem_alertas();
-    let evento = evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID);
-    let config = config_para(TIPO_EVENTO_FALL, Severidade::Critico, true, false, DEBOUNCE_PADRAO);
-    let agora = Instant::now();
-
-    let (alertas_finais, acao) = processar_evento(&mut alertas, &evento, &config, ModoOperacao::Normal, agora);
-
-    let alerta = alertas_finais
-        .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
-        .expect("Evento Crítico deve abrir Alerta aberto");
-    assert_eq!(alerta.contagem, 1);
-    assert!(alerta.manifestado);
-
-    assert!(matches!(acao, Some(AcaoEmitir::NotificarVisual { .. })), "Evento Crítico notifica visualmente mesmo com permite_resposta_falada = 0 (Req 6.2)");
-    assert!(!matches!(acao, Some(AcaoEmitir::Falar { .. })), "permite_resposta_falada = 0 deve negar a Resposta_Falada ao Crítico (Req 13.3)");
-}
-
-#[test]
-fn teste_evento_critico_falou_resposta_falada_como_acao_quando_voz_habilitada() {
+fn teste_evento_critico_emite_notificacao_visual_e_resposta_falada_de_forma_independente() {
+    // Ambos os canais habilitados: visual E fala no mesmo Evento.
     let mut alertas = sem_alertas();
     let evento = evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID);
     let config = config_para(TIPO_EVENTO_FALL, Severidade::Critico, true, true, DEBOUNCE_PADRAO);
-    let agora = Instant::now();
 
-    let (alertas_finais, acao) = processar_evento(&mut alertas, &evento, &config, ModoOperacao::Normal, agora);
-
+    let (alertas_finais, acoes) = processar_evento(&mut alertas, &evento, &config, ModoOperacao::Normal, Instant::now());
     let alerta = alertas_finais
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
         .expect("Evento Crítico deve abrir Alerta aberto");
     assert_eq!(alerta.contagem, 1);
     assert!(alerta.manifestado);
 
-    assert!(matches!(acao, Some(AcaoEmitir::Falar { .. })), "Evento Crítico com voz habilitada (permite_resposta_falada = 1) deve emitir Resposta_Falada (Req 6.3)");
+    assert!(acoes.notificacao_visual.is_some(), "Crítico com ambos os canais deve notificar visualmente (Req 6.2)");
+    assert!(acoes.resposta_falada.is_some(), "Crítico com voz habilitada deve FALAR no MESMO evento em que notifica (Req 6.3) — era isso que Option<AcaoEmitir> não representava");
+    assert!(acoes.atualizacao_contagem.is_none());
+    assert!(acoes.recuperacao.is_none());
+
+    // Resposta falada negada: visual continua, fala some — canais independentes (Req 13.3).
+    let mut alertas_sem_voz = sem_alertas();
+    let config_sem_voz = config_para(TIPO_EVENTO_FALL, Severidade::Critico, true, false, DEBOUNCE_PADRAO);
+    let (alertas_sem_voz_finais, acoes_sem_voz) = processar_evento(&mut alertas_sem_voz, &evento, &config_sem_voz, ModoOperacao::Normal, Instant::now());
+    let alerta_sem_voz = alertas_sem_voz_finais
+        .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
+        .expect("Crítico com fala negada continua abrindo Alerta");
+    assert!(alerta_sem_voz.manifestado);
+    assert!(acoes_sem_voz.notificacao_visual.is_some(), "permite_resposta_falada = 0 não pode negar a notificação visual do Crítico (Req 6.2/13.3)");
+    assert!(acoes_sem_voz.resposta_falada.is_none(), "permite_resposta_falada = 0 deve negar somente a Resposta_Falada (Req 13.3)");
 }
 
 // ---------------------------------------------------------------------------
-// Requisito 2.4 / 6.4 — Repetido (debounce): ocorrências dentro da janela viram UMA ação.
+// Requisito 2.4 / 6.4 — Repetido (debounce): agrupamento substitui a notificação em tela.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -147,19 +157,22 @@ fn teste_eventos_repetidos_agrupam_contagem_no_mesmo_alerta() {
     let agora = Instant::now();
 
     // Primeira ocorrência: cria Alerta (contagem = 1) e notifica visualmente.
-    let (mut alertas_apos_primeira, acao_primeira) =
+    let (mut alertas_apos_primeira, acoes_primeira) =
         processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, agora);
-    assert!(matches!(acao_primeira, Some(AcaoEmitir::NotificarVisual { .. })));
+    assert!(acoes_primeira.notificacao_visual.is_some());
 
     // Segunda ocorrência dentro da janela: incrementa a contagem do MESMO Alerta.
-    let (alertas_apos_segunda, acao_segunda) =
+    let (alertas_apos_segunda, acoes_segunda) =
         processar_evento(&mut alertas_apos_primeira, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, agora + Duration::from_secs(60));
 
     let alerta = alertas_apos_segunda
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
         .expect("Repetição dentro da janela deve manter o Alerta aberto");
     assert_eq!(alerta.contagem, 2, "Ocorrência repetida deve incrementar a contagem do Alerta existente");
-    assert!(matches!(acao_segunda, Some(AcaoEmitir::AtualizarContagem { .. })), "Incremento dentro da janela deve emitir AtualizarContagem (Req 2.4/6.4)");
+    assert!(acoes_segunda.atualizacao_contagem.is_some(), "Incremento dentro da janela deve emitir atualizacao_contagem (Req 2.4/6.4)");
+    assert!(acoes_segunda.notificacao_visual.is_none(), "ATUALIZA substitui a notificação já em tela via replaces_id — não emite uma nova notificação visual");
+    assert!(acoes_segunda.resposta_falada.is_none());
+    assert!(acoes_segunda.recuperacao.is_none());
 }
 
 // ---------------------------------------------------------------------------
@@ -177,13 +190,13 @@ fn teste_apos_fim_contagem_servico_ainda_fora_congelado_sem_novo_alerta() {
     assert_eq!(alertas_apos_primeira.len(), 1);
 
     // O serviço segue fora do ar depois de `fim_contagem` (agora > fim_contagem).
-    let (alertas_finais, acao) = processar_evento(&mut alertas_apos_primeira, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, agora + Duration::from_secs(400));
+    let (alertas_finais, acoes) = processar_evento(&mut alertas_apos_primeira, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, agora + Duration::from_secs(400));
 
     let alerta = alertas_finais
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
         .expect("Episódio aberto deve sobreviver ao fim da janela de contagem (Opção B)");
     assert_eq!(alerta.contagem, 1, "Após fim_contagem a contagem deve congelar no último valor da janela");
-    assert!(acao.is_none(), "Após fim_contagem (serviço ainda fora) nenhuma nova ação/notificação deve emitir (Opção B)");
+    assert_eq!(acoes, AcoesEmitir::default(), "Após fim_contagem (serviço ainda fora) TODOS os quatro efeitos devem ser None — sem novo Alerta, notificação, fala, atualização ou recuperação (Opção B)");
 }
 
 // ---------------------------------------------------------------------------
@@ -197,18 +210,18 @@ fn teste_alerta_suprimida_pelo_modo_depois_manifestada_pelo_proximo_evento() {
     let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
     let agora = Instant::now();
 
-    // Modo Concentração: Relevante cria Alerta com manifestado = false (suprimido), sem ação.
-    let (mut alertas_concentracao, acao_concentracao) =
+    // Modo Concentração: Relevante cria Alerta com manifestado = false (suprimido), sem efeitos.
+    let (mut alertas_concentracao, acoes_concentracao) =
         processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Concentracao, agora);
     let alerta_concentracao = alertas_concentracao
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
         .expect("Modo Concentração ainda cria Alerta, com manifestado = false");
     assert!(!alerta_concentracao.manifestado);
-    assert!(acao_concentracao.is_none());
+    assert_eq!(acoes_concentracao, AcoesEmitir::default(), "Concentração suprime Relevante: nenhum efeito");
 
     // Modo Normal: próximo evento do mesmo par (ainda dentro da janela) manifesta o Alerta
     // existente — mesma entrada, sem criar segundo Alerta.
-    let (alertas_finais, acao_finais) =
+    let (alertas_finais, acoes_finais) =
         processar_evento(&mut alertas_concentracao, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, agora + Duration::from_secs(10));
 
     let alerta = alertas_finais
@@ -216,7 +229,9 @@ fn teste_alerta_suprimida_pelo_modo_depois_manifestada_pelo_proximo_evento() {
         .expect("Manifestação tardia deve atualizar o Alerta existente, nunca criar outro");
     assert_eq!(alerta.contagem, 2, "Incremento da ocorrência + manifestação tardia");
     assert!(alerta.manifestado, "Modo Normal passou a permitir: Alerta deve ficar manifestado");
-    assert!(matches!(acao_finais, Some(AcaoEmitir::NotificarVisual { .. })), "Manifestação tardia deve emitir notificação visual (Req 7.4)");
+    assert!(acoes_finais.notificacao_visual.is_some(), "Manifestação tardia deve emitir notificação visual (Req 7.4)");
+    assert!(acoes_finais.resposta_falada.is_none());
+    assert!(acoes_finais.recuperacao.is_none());
 }
 
 // ---------------------------------------------------------------------------
@@ -233,10 +248,13 @@ fn teste_resolucao_recuperacao_gera_alerta_somente_se_original_manifestado() {
 
     let (mut alertas_apos_fall, _) =
         processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_fall, ModoOperacao::Normal, agora);
-    let (alertas_finais, acao) = processar_evento(&mut alertas_apos_fall, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_recuperacao, ModoOperacao::Normal, agora + Duration::from_secs(50));
+    let (alertas_finais, acoes) = processar_evento(&mut alertas_apos_fall, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_recuperacao, ModoOperacao::Normal, agora + Duration::from_secs(50));
 
     assert!(alertas_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).is_none(), "Recuperação deve encerrar o episódio (LIMPA) mesmo com Alerta original manifestado");
-    assert!(matches!(acao, Some(AcaoEmitir::Recuperacao { .. })), "Recuperação só gera Alerta quando o Alerta original foi manifestado (Req 2.3/6.5)");
+    assert!(acoes.recuperacao.is_some(), "Recuperação emite Alerta de recuperação somente quando o original foi manifestado (Req 2.3/6.5)");
+    assert!(acoes.notificacao_visual.is_none());
+    assert!(acoes.resposta_falada.is_none());
+    assert!(acoes.atualizacao_contagem.is_none());
 
     // Caso B: original Relevante suprimido pelo Modo Concentração (manifestado = false) →
     // a recuperação não gera Alerta.
@@ -244,7 +262,7 @@ fn teste_resolucao_recuperacao_gera_alerta_somente_se_original_manifestado() {
     let config_fall_relevante = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
     let (mut alertas_apos_fall_suprimido, _) =
         processar_evento(&mut alertas_suprimido, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config_fall_relevante, ModoOperacao::Concentracao, agora);
-    let (alertas_finais_suprimido, acao_suprimido) = processar_evento(
+    let (alertas_finais_suprimido, acoes_suprimido) = processar_evento(
         &mut alertas_apos_fall_suprimido,
         &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID),
         &config_recuperacao,
@@ -252,7 +270,7 @@ fn teste_resolucao_recuperacao_gera_alerta_somente_se_original_manifestado() {
         agora + Duration::from_secs(50),
     );
     assert!(alertas_finais_suprimido.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).is_none(), "Recuperação deve encerrar o episódio mesmo quando o original foi suprimido");
-    assert!(acao_suprimido.is_none(), "Recuperação de Alerta suprimido (nunca manifestado) não gera Alerta de recuperação (Req 6.5)");
+    assert_eq!(acoes_suprimido, AcoesEmitir::default(), "Recuperação de Alerta suprimido (nunca manifestado) não gera efeito algum (Req 6.5)");
 }
 
 // ---------------------------------------------------------------------------
@@ -265,25 +283,27 @@ fn teste_apos_resolucao_nova_queda_gera_novo_alerta() {
     let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Critico);
     let agora = Instant::now();
 
-    // Queda (Crítico, Normal) → Alerta.
-    let (mut alertas_apos_queda_1, acao_queda_1) =
+    // Queda (Crítico, Normal) → Alerta com ambos os efeitos.
+    let (mut alertas_apos_queda_1, acoes_queda_1) =
         processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config, ModoOperacao::Normal, agora);
-    assert!(matches!(acao_queda_1, Some(AcaoEmitir::Falar { .. })));
+    assert!(acoes_queda_1.notificacao_visual.is_some());
+    assert!(acoes_queda_1.resposta_falada.is_some());
 
     // Recuperação → resolve o episódio.
-    let (alertas_resolvidos, acao_recuperacao) =
+    let (alertas_resolvidos, acoes_recuperacao) =
         processar_evento(&mut alertas_apos_queda_1, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, agora + Duration::from_secs(50));
-    assert!(matches!(acao_recuperacao, Some(AcaoEmitir::Recuperacao { .. })));
+    assert!(acoes_recuperacao.recuperacao.is_some());
 
     // Nova queda após a recuperação → novo Alerta (não incrementa o já resolvido).
-    let (alertas_finais, acao_queda_2) =
+    let (alertas_finais, acoes_queda_2) =
         processar_evento(&mut alertas_resolvidos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config, ModoOperacao::Normal, agora + Duration::from_secs(60));
 
     let alerta = alertas_finais
         .get(&chave(SERVICO_ID, TIPO_EVENTO_FALL))
         .expect("Após recuperação, nova queda deve abrir novo Alerta (nunca reaproveitar episódio resolvido)");
     assert_eq!(alerta.contagem, 1, "Novo Alerta após recuperação começa com contagem 1");
-    assert!(matches!(acao_queda_2, Some(AcaoEmitir::Falar { .. })), "Nova queda após recuperação deve emitir nova fala (AcaoEmitir::Falar)");
+    assert!(acoes_queda_2.notificacao_visual.is_some(), "Nova queda após recuperação deve emitir nova notificação visual");
+    assert!(acoes_queda_2.resposta_falada.is_some(), "Nova queda Crítica após recuperação deve falar novamente");
 }
 
 // ---------------------------------------------------------------------------
@@ -294,52 +314,56 @@ fn teste_apos_resolucao_nova_queda_gera_novo_alerta() {
 fn teste_modo_normal_nao_suprime_nada() {
     let mut alertas = sem_alertas();
     let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
-    let (alertas_finais, acao) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, Instant::now());
+    let (alertas_finais, acoes) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, Instant::now());
     let alerta = alertas_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Modo Normal não suprime Relevante");
     assert!(alerta.manifestado);
-    assert!(matches!(acao, Some(AcaoEmitir::NotificarVisual { .. })));
+    assert!(acoes.notificacao_visual.is_some(), "Normal não suprime: Relevante notifica");
+    assert!(acoes.resposta_falada.is_none(), "Relevante nunca fala");
 
     let mut alertas_criticos = sem_alertas();
-    let (alertas_criticos_finais, acao_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Normal, Instant::now());
+    let (alertas_criticos_finais, acoes_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Normal, Instant::now());
     let alerta_critico = alertas_criticos_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Modo Normal não suprime Crítico");
     assert!(alerta_critico.manifestado);
-    assert!(matches!(acao_criticos, Some(AcaoEmitir::Falar { .. })));
+    assert!(acoes_criticos.notificacao_visual.is_some(), "Normal não suprime: Crítico notifica");
+    assert!(acoes_criticos.resposta_falada.is_some(), "Normal não suprime: Crítico fala");
 }
 
 #[test]
 fn teste_modo_concentracao_suprime_relevante_mantem_critico() {
     let mut alertas = sem_alertas();
     let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
-    let (alertas_concentracao, acao_concentracao) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Concentracao, Instant::now());
+    let (alertas_concentracao, acoes_concentracao) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Concentracao, Instant::now());
     let alerta = alertas_concentracao.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Concentração cria Alerta com manifestado = false para Relevante");
     assert!(!alerta.manifestado);
-    assert!(acao_concentracao.is_none(), "Concentração suprime Relevante (visual + fala)");
+    assert_eq!(acoes_concentracao, AcoesEmitir::default(), "Concentração suprime Relevante (visual + fala), nenhum efeito");
 
     let mut alertas_criticos = sem_alertas();
-    let (alertas_criticos_finais, acao_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Concentracao, Instant::now());
+    let (alertas_criticos_finais, acoes_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Concentracao, Instant::now());
     let alerta_critico = alertas_criticos_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Concentração mantém Crítico");
     assert!(alerta_critico.manifestado);
-    assert!(matches!(acao_criticos, Some(AcaoEmitir::Falar { .. })));
+    assert!(acoes_criticos.notificacao_visual.is_some(), "Concentração mantém a notificação visual de Crítico");
+    assert!(acoes_criticos.resposta_falada.is_some(), "Concentração mantém a fala de Crítico");
 }
 
 #[test]
 fn teste_modo_silencioso_suprime_informativo_e_relevante_mantem_critico() {
     let mut alertas_informativo = sem_alertas();
-    let (alertas_informativo_finais, acao_informativo) = processar_evento(&mut alertas_informativo, &evento(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Silencioso, Instant::now());
+    let (alertas_informativo_finais, acoes_informativo) = processar_evento(&mut alertas_informativo, &evento(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Silencioso, Instant::now());
     assert!(alertas_informativo_finais.is_empty());
-    assert!(acao_informativo.is_none(), "Silencioso suprime Informativo");
+    assert_eq!(acoes_informativo, AcoesEmitir::default(), "Silencioso suprime Informativo");
 
     let mut alertas = sem_alertas();
-    let (alertas_relevante, acao_relevante) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante), ModoOperacao::Silencioso, Instant::now());
+    let (alertas_relevante, acoes_relevante) = processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante), ModoOperacao::Silencioso, Instant::now());
     let alerta = alertas_relevante.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Silencioso cria Alerta com manifestado = false para Relevante");
     assert!(!alerta.manifestado);
-    assert!(acao_relevante.is_none(), "Silencioso suprime Relevante (visual + fala)");
+    assert_eq!(acoes_relevante, AcoesEmitir::default(), "Silencioso suprime Relevante (visual + fala), nenhum efeito");
 
     let mut alertas_criticos = sem_alertas();
-    let (alertas_criticos_finais, acao_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Silencioso, Instant::now());
+    let (alertas_criticos_finais, acoes_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_padrao(TIPO_EVENTO_FALL, Severidade::Critico), ModoOperacao::Silencioso, Instant::now());
     let alerta_critico = alertas_criticos_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Silencioso mantém Crítico");
     assert!(alerta_critico.manifestado);
-    assert!(matches!(acao_criticos, Some(AcaoEmitir::Falar { .. })));
+    assert!(acoes_criticos.notificacao_visual.is_some(), "Silencioso mantém a notificação visual de Crítico");
+    assert!(acoes_criticos.resposta_falada.is_some(), "Silencioso mantém a fala de Crítico");
 }
 
 // ---------------------------------------------------------------------------
@@ -350,55 +374,52 @@ fn teste_modo_silencioso_suprime_informativo_e_relevante_mantem_critico() {
 fn teste_config_tipo_evento_restricao_nao_estende_o_que_a_severidade_permite() {
     // Informativo: nenhum canal pode fazer notificar/falar — a Restrição nunca estende a Severidade.
     let mut alertas_informativo = sem_alertas();
-    let (alertas_informativo_finais, acao_informativo) = processar_evento(&mut alertas_informativo, &evento(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, false, false, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
+    let (alertas_informativo_finais, acoes_informativo) = processar_evento(&mut alertas_informativo, &evento(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_TEMPO_ESGOTADO, Severidade::Informativo, false, false, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
     assert!(alertas_informativo_finais.is_empty());
-    assert!(acao_informativo.is_none());
+    assert_eq!(acoes_informativo, AcoesEmitir::default());
 
     // Relevante com permite_notificacao_visual = 0: o Alerta pode existir (modo Normal), sem notificação.
     let mut alertas_relevante = sem_alertas();
-    let (alertas_relevante_finais, acao_relevante) = processar_evento(&mut alertas_relevante, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config_para(TIPO_EVENTO_FALL, Severidade::Relevante, false, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
+    let (alertas_relevante_finais, acoes_relevante) = processar_evento(&mut alertas_relevante, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config_para(TIPO_EVENTO_FALL, Severidade::Relevante, false, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
     let alerta_relevante = alertas_relevante_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Restrição visual não impede a existência do Alerta (apenas o canal de entrega)");
     assert!(alerta_relevante.manifestado, "O gate de modo (Normal) define manifestado; a restrição é sobre o canal, não sobre a existência");
-    assert!(acao_relevante.is_none(), "Relevante com permite_notificacao_visual = 0 não notifica (Req 13.3)");
+    assert_eq!(acoes_relevante, AcoesEmitir::default(), "Relevante com permite_notificacao_visual = 0 não notifica nem fala (Req 13.3)");
 
     // Crítico com permite_resposta_falada = 0: notifica visualmente, não fala.
     let mut alertas_criticos = sem_alertas();
-    let (alertas_criticos_finais, acao_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_para(TIPO_EVENTO_FALL, Severidade::Critico, true, false, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
-    let alerta_critico = alertas_criticos_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Crítico com permite_resposta_falada = 0 notifica visualmente (canal visual mantido)");
+    let (alertas_criticos_finais, acoes_criticos) = processar_evento(&mut alertas_criticos, &evento(TIPO_EVENTO_FALL, Severidade::Critico, SERVICO_ID), &config_para(TIPO_EVENTO_FALL, Severidade::Critico, true, false, DEBOUNCE_PADRAO), ModoOperacao::Normal, Instant::now());
+    let alerta_critico = alertas_criticos_finais.get(&chave(SERVICO_ID, TIPO_EVENTO_FALL)).expect("Crítico com fala negada continua abrindo Alerta");
     assert!(alerta_critico.manifestado);
-    assert!(matches!(acao_criticos, Some(AcaoEmitir::NotificarVisual { .. })), "Crítico com permite_resposta_falada = 0 notifica visualmente (canal visual permitido)");
-    assert!(!matches!(acao_criticos, Some(AcaoEmitir::Falar { .. })), "Crítico com permite_resposta_falada = 0 não fala (Req 13.3)");
+    assert!(acoes_criticos.notificacao_visual.is_some(), "Crítico com permite_resposta_falada = 0 notifica visualmente (canal visual permitido)");
+    assert!(acoes_criticos.resposta_falada.is_none(), "Crítico com permite_resposta_falada = 0 não fala (Req 13.3)");
 }
 
 // ---------------------------------------------------------------------------
-// Design seção 5.4 / Requisitos 6.7 e 16.3 — pureza e determinismismo.
+// Design seção 5.4 / Requisitos 6.7 e 16.3 — pureza e determinismo.
 // ---------------------------------------------------------------------------
 
 #[test]
 fn teste_politica_atencao_e_pure_determinista() {
-    let executar = |inicio: Instant| -> (bool, bool, bool) {
+    // Mesmo instante injetado nas duas execuções: nenhuma diferença pode vir do relógio.
+    let inicio = Instant::now();
+    let executar = |inicio: Instant| -> (AcoesEmitir, AcoesEmitir, AcoesEmitir) {
         let mut alertas = sem_alertas();
         let config = config_padrao(TIPO_EVENTO_FALL, Severidade::Relevante);
 
-        let (apos_primeira, acao_primeira) =
+        let (apos_primeira, acoes_primeira) =
             processar_evento(&mut alertas, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, inicio);
-        let notificou_primeira = matches!(acao_primeira, Some(AcaoEmitir::NotificarVisual { .. }));
-
-        let (apos_segunda, acao_segunda) =
+        let (apos_segunda, acoes_segunda) =
             processar_evento(&mut apos_primeira, &evento(TIPO_EVENTO_FALL, Severidade::Relevante, SERVICO_ID), &config, ModoOperacao::Normal, inicio + Duration::from_secs(60));
-        let atualizou_segunda = matches!(acao_segunda, Some(AcaoEmitir::AtualizarContagem { .. }));
-
-        let (apos_terceira, acao_terceira) =
+        let (_, acoes_terceira) =
             processar_evento(&mut apos_segunda, &evento(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, SERVICO_ID), &config_para(TIPO_EVENTO_RECUPERACAO, Severidade::Informativo, true, true, DEBOUNCE_PADRAO), ModoOperacao::Normal, inicio + Duration::from_secs(120));
-        let recuperou_terceira = matches!(acao_terceira, Some(AcaoEmitir::Recuperacao { .. }));
 
-        (notificou_primeira, atualizou_segunda, recuperou_terceira)
+        (acoes_primeira, acoes_segunda, acoes_terceira)
     };
 
-    let (notificou_1, atualizou_1, recuperou_1) = executar(Instant::now());
-    let (notificou_2, atualizou_2, recuperou_2) = executar(Instant::now());
+    let (notificou_1, atualizou_1, recuperou_1) = executar(inicio);
+    let (notificou_2, atualizou_2, recuperou_2) = executar(inicio);
 
-    assert_eq!(notificou_1, notificou_2, "A mesma sequência deve produzir a mesma decisão de notificação visual");
-    assert_eq!(atualizou_1, atualizou_2, "A mesma sequência deve produzir a mesma decisão de atualização de contagem");
-    assert_eq!(recuperou_1, recuperou_2, "A mesma sequência deve produzir a mesma decisão de recuperação");
+    assert_eq!(notificou_1, notificou_2, "Mesma entrada deve produzir o mesmo conjunto de efeitos na abertura do Alerta (pureza/determinismo)");
+    assert_eq!(atualizou_1, atualizou_2, "Mesma entrada deve produzir o mesmo conjunto de efeitos no agrupamento");
+    assert_eq!(recuperou_1, recuperou_2, "Mesma entrada deve produzir o mesmo conjunto de efeitos na recuperação");
 }
