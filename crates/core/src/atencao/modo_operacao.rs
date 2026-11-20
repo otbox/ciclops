@@ -143,7 +143,7 @@ mod tests {
     #[test]
     fn runtime_change_aplica_a_eventos_seguintes_sem_efeito_retroativo() {
         let agora = Instant::now();
-        let mut alerta = AlertaAberto {
+        let alerta = AlertaAberto {
             alerta_id: 1,
             contagem: 1,
             inicio_contagem: agora,
