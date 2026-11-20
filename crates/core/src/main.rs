@@ -66,6 +66,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Canal único de ResultadoColeta criado; Motor_Eventos consumindo"
         );
 
+        // 4. Serviço D-Bus próprio org.ciclops.Core (design seção 8.3, Requisito 9.1)
+        // Expõe AbrirEntradaComando(); nesta fase apenas loga a chamada (spawn real em 4.8).
+        let _conexao_dbus = zbus::connection::Builder::session()
+            .map_err(|e| format!("falha ao criar builder da conexão D-Bus de sessão: {e}"))?
+            .name("org.ciclops.Core")
+            .map_err(|e| format!("falha ao requisitar nome D-Bus org.ciclops.Core: {e}"))?
+            .serve_at(
+                "/org/ciclops/Core",
+                ciclops_core::dbus::servico_core::ServicoCore,
+            )
+            .map_err(|e| format!("falha ao servir objeto /org/ciclops/Core: {e}"))?
+            .build()
+            .await
+            .map_err(|e| format!("falha ao conectar ao barramento de sessão D-Bus: {e}"))?;
+        info!("Serviço D-Bus org.ciclops.Core registrado em /org/ciclops/Core");
+
         // Aguarda sinal de encerramento (Ctrl+C ou SIGTERM)
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -78,12 +94,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // Descarta o remetente raiz e deixa o motor drenar o que restou no canal.
         drop(remetente_raiz);
+        drop(_conexao_dbus);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
         }
 
         info!("ciclops-core encerrando de forma limpa");
-    });
+        Ok::<(), Box<dyn Error>>(())
+    })?;
 
     Ok(())
 }
