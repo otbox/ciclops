@@ -1,0 +1,9 @@
+[package]
+name = "ciclops-medicao-proc"
+version = "0.1.0"
+edition = "2021"
+description = "Harness de teste para medir RSS e CPU de processos Linux via /proc"
+
+[lib]
+name = "ciclops_medicao_proc"
+path = "src/lib.rs"
