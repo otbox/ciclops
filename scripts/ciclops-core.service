@@ -1,0 +1,13 @@
+[Unit]
+Description=Ciclops Núcleo (inteligência de bordo)
+# Serviço de usuário (não de sistema): precisa da sessão Wayland/KDE para
+# D-Bus, notificações e ícone na bandeja (design, seção 26.1 / 8.3).
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/ciclops-core
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
