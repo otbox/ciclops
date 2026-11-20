@@ -282,7 +282,27 @@ O campo `manifestado` (não a Severidade por si só) é a chave da regra: um Eve
 
 ### 5.4 Testabilidade
 
-A Política_Atenção é uma função pura `processar_evento(alertas_abertos, evento, config, modo_operacao) -> (novo_estado, Option<AcaoEmitir>)`, sem I/O. Isso permite testes unitários que alimentam sequências de Eventos com timestamps controlados (sem `sleep` real) e verificam o `AcaoEmitir` resultante — cobre as 5 regras do Requisito 6 sem precisar de SQLite, D-Bus nem rede, satisfazendo o Requisito 16.3 diretamente. Os efeitos colaterais (persistir, notificar) ficam numa camada fina em volta dessa função, testada separadamente por integração com um SQLite temporário e um `NotificationSink` falso (seção 11).
+A Política_Atenção é uma função pura `processar_evento(alertas_abertos, evento, config, modo_operacao, agora) -> (novo_estado, AcoesEmitir)`, sem I/O. Isso permite testes unitários que alimentam sequências de Eventos com timestamps controlados (sem `sleep` real) e verificam as ações resultantes — cobre as 5 regras do Requisito 6 sem precisar de SQLite, D-Bus nem rede, satisfazendo o Requisito 16.3 diretamente. Os efeitos colaterais (persistir, notificar) ficam numa camada fina em volta dessa função, testada separadamente por integração com um SQLite temporário e um `NotificationSink` falso (seção 11).
+
+**Forma do retorno (corrigido na 11ª iteração, a partir da suíte de testes TDD escrita antes da implementação):** o retorno é um **conjunto** de ações, não zero-ou-uma. O nó `MARCAV` da seção 5.2 pode determinar **dois** efeitos no mesmo Evento — notificação visual **e** Resposta_Falada (Evento Crítico com `permite_notificacao_visual = 1` e `permite_resposta_falada = 1`) — e um `Option<AcaoEmitir>` seria incapaz de representar os dois simultaneamente, obrigando a implementação a mentir sobre um dos canais. O contrato fica:
+
+```rust
+/// Conjunto de efeitos a entregar ao Usuário por um Evento.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AcoesEmitir {
+    /// Notificação visual a emitir (Req 6.2/6.3) — com `replaces_id` quando substitui uma
+    /// notificação já em tela (nó `ATUALIZA`).
+    pub notificacao_visual: Option<NotificacaoVisual>,
+    /// Resposta_Falada a falar (Req 6.3, só Crítico).
+    pub resposta_falada: Option<String>,
+    /// Atualização da contagem exibida de um Alerta já manifestado (Req 2.4/6.4, nó `ATUALIZA`).
+    pub atualizacao_contagem: Option<AtualizacaoContagem>,
+    /// Alerta de recuperação a emitir (Req 6.5, nó `ALERTAR`).
+    pub recuperacao: Option<Recuperacao>,
+}
+```
+
+Com essa forma, "nenhuma ação" é `AcoesEmitir::default()` (todos os campos `None`), e cada canal é independente — o que também deixa explícito que a decisão de notificar e a de falar são **restrições separadas** (nó `CFGTIPO`, Requisito 13.3): um Evento Crítico pode notificar visualmente sem falar (`permite_resposta_falada = 0`), falar sem notificar, ou fazer ambos. O `agora: Instant` entra como parâmetro explícito (o relógio é injetado) para que a função permaneça pura e determinística — nenhuma leitura de relógio de parede e nenhum `sleep` (Requisito 6.7/16.3).
 
 ## 6. Subsistema de voz: STT sob demanda em processo filho isolado
 
