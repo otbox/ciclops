@@ -1,5 +1,8 @@
 use ciclops_core::coletores::registro::RegistroColetores;
 use ciclops_core::eventos::{EstadoAmbiente, MotorEventos, VerificadorInicial, CAPACIDADE_CANAL};
+use ciclops_core::ipc::servidor::{
+    caminho_socket_padrao, ProcessadorMensagens, ProcessadorPadrao, ServidorIpc,
+};
 use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
 use rusqlite::Connection;
@@ -97,6 +100,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map_err(|e| format!("falha ao conectar ao barramento de sessão D-Bus: {e}"))?;
         info!("Serviço D-Bus org.ciclops.Core registrado em /org/ciclops/Core");
 
+        // 5. Socket Unix do IPC (design seção 8.1): uma tarefa aceita conexões de
+        // quickbar/console e cada mensagem NDJSON é processada na tarefa da conexão.
+        // Os handlers de domínio entram nas tarefas seguintes; por enquanto o
+        // ProcessadorPadrao só registra as mensagens válidas recebidas.
+        let caminho_socket = caminho_socket_padrao();
+        let servidor_ipc = ServidorIpc::bind(&caminho_socket)?;
+        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorPadrao);
+        let tarefa_ipc = tokio::spawn(servidor_ipc.aceitar_conexoes(processador));
+        info!(
+            caminho = %caminho_socket.display(),
+            "Servidor do socket Unix do IPC iniciado"
+        );
+
         // Aguarda sinal de encerramento (Ctrl+C ou SIGTERM)
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -110,6 +126,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Descarta o remetente raiz e deixa o motor drenar o que restou no canal.
         drop(remetente_raiz);
         drop(_conexao_dbus);
+        tarefa_ipc.abort();
+        let _ = std::fs::remove_file(&caminho_socket);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
         }
