@@ -25,6 +25,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Conexão dedicada do Modo_Bordo: só leitura, usada para recalcular a variante do
     // ícone (design seção 8.3).
     let conn_bandeja = persistencia::abrir_conexao(Some(&caminho_banco))?;
+    // Instância única do Modo_Operação do Kernel: lida do SQLite no bootstrap e
+    // partilhada (por clones) com todos os consumidores — o Modo_Bordo abaixo e,
+    // no futuro, a política de manifestação da Task 3.6.
+    let modo_memoria = ciclops_core::atencao::ModoOperacaoMemoria::bootstrap(&conn);
     let conn_arc = Arc::new(Mutex::new(conn));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -38,7 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // 1.1 Modo_Bordo: registra o ícone no org.kde.StatusNotifierWatcher (ksni) já no
         // início do Núcleo; a variante é recalcada localmente enquanto o Núcleo vive
         // (design seção 8.3).
-        let bandeja = ciclops_core::dbus::tray::iniciar(conn_bandeja).await;
+        let bandeja = ciclops_core::dbus::tray::iniciar(conn_bandeja, modo_memoria.clone()).await;
         if bandeja.is_none() {
             info!("Modo_Bordo indisponível nesta sessão (sem org.kde.StatusNotifierWatcher)");
         }

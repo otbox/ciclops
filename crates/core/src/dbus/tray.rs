@@ -8,7 +8,7 @@
 //! Os ícones são geométricos (círculo colorido + símbolo branco), nunca avatar/rosto,
 //! conforme o Requisito 17.1.
 
-use crate::atencao::modo_operacao;
+use crate::atencao::modo_operacao::ModoOperacaoMemoria;
 use crate::modelo::ModoOperacao;
 use ksni::menu::{MenuItem, StandardItem};
 use ksni::{Icon, Status, Tray, TrayMethods};
@@ -197,14 +197,18 @@ fn rotulo_modo(modo: ModoOperacao) -> &'static str {
     }
 }
 
-fn item_modo(modo: ModoOperacao, atual: ModoOperacao) -> MenuItem<BandejaCiclops> {
+fn item_modo(
+    modo: ModoOperacao,
+    atual: ModoOperacao,
+    memoria: ModoOperacaoMemoria,
+) -> MenuItem<BandejaCiclops> {
     let selecionado = modo == atual;
     let prefixo = if selecionado { "● " } else { "○ " };
     let label = format!("{prefixo}Modo: {}", rotulo_modo(modo));
     MenuItem::Standard(StandardItem {
         label,
         activate: Box::new(move |bandeja: &mut BandejaCiclops| {
-            modo_operacao::definir_modo_operacao_global(modo);
+            memoria.definir(modo);
             bandeja.modo_atual = modo;
             info!(
                 modo = rotulo_modo(modo),
@@ -236,14 +240,21 @@ pub struct BandejaCiclops {
     variante: VarianteIcone,
     resumo: ResumoMenuBordo,
     modo_atual: ModoOperacao,
+    /// Estado partilhado com o Kernel: clones apontam para o mesmo `Arc<RwLock<_>>`.
+    modo_memoria: ModoOperacaoMemoria,
 }
 
 impl BandejaCiclops {
-    pub fn nova(resumo: ResumoMenuBordo, modo_atual: ModoOperacao) -> Self {
+    pub fn nova(
+        resumo: ResumoMenuBordo,
+        modo_atual: ModoOperacao,
+        modo_memoria: ModoOperacaoMemoria,
+    ) -> Self {
         Self {
             variante: resumo.variante(),
             resumo,
             modo_atual,
+            modo_memoria,
         }
     }
 }
@@ -286,9 +297,21 @@ impl Tray for BandejaCiclops {
                 ..Default::default()
             }),
             MenuItem::Separator,
-            item_modo(ModoOperacao::Normal, self.modo_atual),
-            item_modo(ModoOperacao::Concentracao, self.modo_atual),
-            item_modo(ModoOperacao::Silencioso, self.modo_atual),
+            item_modo(
+                ModoOperacao::Normal,
+                self.modo_atual,
+                self.modo_memoria.clone(),
+            ),
+            item_modo(
+                ModoOperacao::Concentracao,
+                self.modo_atual,
+                self.modo_memoria.clone(),
+            ),
+            item_modo(
+                ModoOperacao::Silencioso,
+                self.modo_atual,
+                self.modo_memoria.clone(),
+            ),
         ]
     }
 }
@@ -297,7 +320,10 @@ impl Tray for BandejaCiclops {
 ///
 /// Falha de registro (ambiente sem SNI, sessão gráfica ainda não pronta) é registrada em
 /// log e não derruba o Núcleo — o restante das capacidades não depende do ícone.
-pub async fn iniciar(conn: Connection) -> Option<ksni::Handle<BandejaCiclops>> {
+pub async fn iniciar(
+    conn: Connection,
+    modo_memoria: ModoOperacaoMemoria,
+) -> Option<ksni::Handle<BandejaCiclops>> {
     let resumo = match consultar_resumo_menu(&conn) {
         Ok(resumo) => resumo,
         Err(erro) => {
@@ -311,7 +337,7 @@ pub async fn iniciar(conn: Connection) -> Option<ksni::Handle<BandejaCiclops>> {
             }
         }
     };
-    let modo_atual = modo_operacao::modo_operacao_atual_global();
+    let modo_atual = modo_memoria.atual();
     info!(
         variante = resumo.variante().nome(),
         servicos_com_problema = resumo.servicos_com_problema,
@@ -319,7 +345,10 @@ pub async fn iniciar(conn: Connection) -> Option<ksni::Handle<BandejaCiclops>> {
         "Iniciando ícone do Modo_Bordo (ksni)"
     );
 
-    let handle = match BandejaCiclops::nova(resumo, modo_atual).spawn().await {
+    let handle = match BandejaCiclops::nova(resumo, modo_atual, modo_memoria.clone())
+        .spawn()
+        .await
+    {
         Ok(handle) => handle,
         Err(erro) => {
             warn!(
@@ -330,12 +359,16 @@ pub async fn iniciar(conn: Connection) -> Option<ksni::Handle<BandejaCiclops>> {
         }
     };
 
-    tokio::spawn(atualizar_periodicamente(conn, handle.clone()));
+    tokio::spawn(atualizar_periodicamente(conn, handle.clone(), modo_memoria));
     Some(handle)
 }
 
 /// Recalcula a variante/resumo no SQLite e aplica ao ícone quando mudam.
-async fn atualizar_periodicamente(conn: Connection, handle: ksni::Handle<BandejaCiclops>) {
+async fn atualizar_periodicamente(
+    conn: Connection,
+    handle: ksni::Handle<BandejaCiclops>,
+    modo_memoria: ModoOperacaoMemoria,
+) {
     let mut intervalo = tokio::time::interval(INTERVALO_ATUALIZACAO);
     intervalo.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -349,7 +382,7 @@ async fn atualizar_periodicamente(conn: Connection, handle: ksni::Handle<Bandeja
                 continue;
             }
         };
-        let modo_atual = modo_operacao::modo_operacao_atual_global();
+        let modo_atual = modo_memoria.atual();
 
         let nome_variante = resumo.variante().nome();
         let alterou = match handle
@@ -600,6 +633,7 @@ mod tests {
                 servicos_com_problema: 3,
             },
             ModoOperacao::Normal,
+            ModoOperacaoMemoria::new(),
         );
         let menu = bandeja.menu();
 
@@ -640,11 +674,38 @@ mod tests {
                 servicos_com_problema: 0,
             },
             ModoOperacao::Concentracao,
+            ModoOperacaoMemoria::new(),
         );
         let menu = bandeja.menu();
         let rotulos: Vec<String> = menu.iter().map(rotulo_item).collect();
         assert!(rotulos.iter().any(|r| r.starts_with("● ") && r.contains("Modo: Concentração")));
         assert!(rotulos.iter().any(|r| r.starts_with("○ ") && r.contains("Modo: Normal")));
+    }
+
+    #[test]
+    fn teste_acao_modo_atualiza_instancia_partilhada() {
+        // O Kernel guarda um clone; a ação do menu altera o MESMO estado em memória.
+        let memoria_kernel = ModoOperacaoMemoria::new();
+        let mut bandeja = BandejaCiclops::nova(
+            ResumoMenuBordo {
+                gravidade: None,
+                servicos_com_problema: 0,
+            },
+            ModoOperacao::Normal,
+            memoria_kernel.clone(),
+        );
+        let menu = bandeja.menu();
+        let item = menu
+            .iter()
+            .find_map(|i| match i {
+                MenuItem::Standard(s) if s.label.contains("Modo: Silencioso") => Some(s),
+                _ => None,
+            })
+            .expect("item de troca de modo deve existir");
+        (item.activate)(&mut bandeja);
+
+        assert_eq!(memoria_kernel.atual(), ModoOperacao::Silencioso);
+        assert_eq!(bandeja.modo_atual, ModoOperacao::Silencioso);
     }
 
     #[test]
