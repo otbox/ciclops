@@ -22,6 +22,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     // O Motor_Eventos tem sua própria conexão: ele é o único escritor de eventos/alertas,
     // sem partilhar lock com as tarefas de Coletor (design seção 5.1).
     let conn_motor = persistencia::abrir_conexao(Some(&caminho_banco))?;
+    // Conexão dedicada do Modo_Bordo: só leitura, usada para recalcular a variante do
+    // ícone (design seção 8.3).
+    let conn_bandeja = persistencia::abrir_conexao(Some(&caminho_banco))?;
     let conn_arc = Arc::new(Mutex::new(conn));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -31,6 +34,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     runtime.block_on(async {
         info!("ciclops-core bootstrap iniciado (runtime: 2 worker threads)");
+
+        // 1.1 Modo_Bordo: registra o ícone no org.kde.StatusNotifierWatcher (ksni) já no
+        // início do Núcleo; a variante é recalcada localmente enquanto o Núcleo vive
+        // (design seção 8.3).
+        let bandeja = ciclops_core::dbus::tray::iniciar(conn_bandeja).await;
+        if bandeja.is_none() {
+            info!("Modo_Bordo indisponível nesta sessão (sem org.kde.StatusNotifierWatcher)");
+        }
 
         // 2. Capacidade 1: Verificação honesta do ambiente ao iniciar (Requisito 1)
         let servicos = {
@@ -80,6 +91,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         drop(remetente_raiz);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
+        }
+
+        // Encerra o ícone do Modo_Bordo antes de sair.
+        if let Some(bandeja) = &bandeja {
+            bandeja.shutdown().await;
         }
 
         info!("ciclops-core encerrando de forma limpa");
