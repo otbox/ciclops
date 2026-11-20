@@ -12,15 +12,10 @@ use regex::Regex;
 use std::sync::OnceLock;
 
 /// Resposta fixa usada quando nenhum padrão casa e o LLM está indisponível.
+// Ainda sem chamador neste binário: o fluxo de consulta é a Task 4.7.
+#[allow(dead_code)]
 pub const RESPOSTA_NAO_ENTENDI: &str =
     "não entendi a pergunta e o LLM está indisponível; tente 'estado de <serviço>' ou 'resumo'";
-
-// Aliases para o nome da constante (compatibilidade com diferentes convenções).
-pub const RESPOSTA_FALLBACK: &str = RESPOSTA_NAO_ENTENDI;
-pub const MENSAGEM_NAO_ENTENDI: &str = RESPOSTA_NAO_ENTENDI;
-pub const NAO_ENTENDI: &str = RESPOSTA_NAO_ENTENDI;
-pub const RESPOSTA_PADRAO: &str = RESPOSTA_NAO_ENTENDI;
-pub const FALLBACK_NAO_ENTENDI: &str = RESPOSTA_NAO_ENTENDI;
 
 /// Intenção reconhecida pelo fallback determinístico.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,12 +28,8 @@ pub enum Intencao {
     ListaProblemas,
 }
 
-// Aliases de tipo.
-pub type IntencaoFallback = Intencao;
-pub type Intent = Intencao;
-pub type Intento = Intencao;
-pub type FallbackIntencao = Intencao;
-
+// Helpers internos: só são alcançados por `reconhecer_intencao`, cujo chamador
+// (fluxo de consulta do quickbar) pertence à Task 4.7.
 fn re_resumo() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"resumo|estado geral").expect("regex válida"))
@@ -55,6 +46,8 @@ fn re_estado() -> &'static Regex {
 }
 
 /// Reconhecimento de intenção puramente por padrão fixo (sem LLM, sem I/O).
+// Ainda sem chamador neste binário: o fluxo de consulta é a Task 4.7.
+#[allow(dead_code)]
 pub fn reconhecer_intencao(texto: &str) -> Option<Intencao> {
     let texto = texto.trim();
     if texto.is_empty() {
@@ -82,52 +75,6 @@ pub fn reconhecer_intencao(texto: &str) -> Option<Intencao> {
     }
 
     None
-}
-
-// Aliases de função.
-pub fn reconhecer(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn interpretar(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn interpretar_intencao(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn classificar(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn classificar_intencao(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn tentar_fallback(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn fallback(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn fallback_intencao(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn intencao_por_fallback(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-pub fn reconhecer_fallback(texto: &str) -> Option<Intencao> {
-    reconhecer_intencao(texto)
-}
-
-/// Resposta fixa a ser exibida quando nenhum padrão casa.
-pub fn resposta_nao_entendida() -> &'static str {
-    RESPOSTA_NAO_ENTENDI
-}
-pub fn resposta_fallback() -> &'static str {
-    RESPOSTA_NAO_ENTENDI
-}
-pub fn mensagem_fallback() -> &'static str {
-    RESPOSTA_NAO_ENTENDI
-}
-pub fn resposta_fixa() -> &'static str {
-    RESPOSTA_NAO_ENTENDI
 }
 
 #[cfg(test)]
