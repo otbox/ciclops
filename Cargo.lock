@@ -216,7 +216,10 @@ name = "ciclops-quickbar"
 version = "0.1.0"
 dependencies = [
  "ciclops-ipc-proto",
+ "ciclops-nlu-client",
  "regex",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

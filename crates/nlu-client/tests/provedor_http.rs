@@ -128,3 +128,33 @@ async fn retorna_erro_quando_provedor_inacessivel() {
         "esperava erro de conexão/timeout, recebeu: {erro:?}"
     );
 }
+
+#[tokio::test]
+async fn retorna_tempo_esgotado_quando_servidor_aceita_mas_nao_responde() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("falha ao abrir listener temporário");
+    let addr = listener.local_addr().expect("falha ao obter endereço local");
+
+    tokio::spawn(async move {
+        if let Ok((socket, _)) = listener.accept().await {
+            // Mantém a conexão aberta sem jamais responder, para forçar timeout.
+            let _socket = socket;
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
+    });
+
+    let endpoint = format!("http://{addr}");
+    let config = ConfiguracaoNlu::nova(endpoint, "modelo-teste").com_timeout(Duration::from_millis(100));
+    let cliente = ClienteNlu::novo(config).expect("cliente deve ser criado");
+
+    let erro = cliente
+        .classificar_intencao("qual é o estado do nginx?")
+        .await
+        .expect_err("deve falhar por timeout");
+
+    match erro {
+        ErroNlu::TempoEsgotado => {}
+        outro => panic!("esperava TempoEsgotado, recebeu: {outro:?}"),
+    }
+}
