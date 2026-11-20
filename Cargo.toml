@@ -7,4 +7,5 @@ members = [
     "crates/console/src-tauri",
     "crates/ipc-proto",
     "crates/nlu-client",
+    "crates/medicao-proc",
 ]

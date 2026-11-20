@@ -179,6 +179,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "ciclops-ipc-proto",
+ "ciclops-medicao-proc",
  "dirs",
  "ksni",
  "reqwest",
@@ -199,6 +200,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "ciclops-medicao-proc"
+version = "0.1.0"
 
 [[package]]
 name = "ciclops-nlu-client"
@@ -225,6 +230,9 @@ dependencies = [
 [[package]]
 name = "ciclops-sttd"
 version = "0.1.0"
+dependencies = [
+ "ciclops-medicao-proc",
+]
 
 [[package]]
 name = "core-foundation-sys"
