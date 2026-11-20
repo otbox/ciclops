@@ -8,6 +8,7 @@
 mod apoio;
 
 use apoio::servicos_teste::inserir_servico_teste;
+use ciclops_core::eventos::classificacao::classificar;
 use ciclops_core::eventos::motor::{MotorEventos, ProcessadorResultado};
 use ciclops_core::modelo::{
     AlvoColeta, ErroColeta, EstadoColetado, ResultadoColeta, UltimoResultadoConhecido,
@@ -186,29 +187,6 @@ impl ProcessadorResultado for ProcessadorRepassador {
     }
 }
 
-/// Espelha a tabela de `classificar` da design seção 5.1 até a tarefa 3.3 extrair a função pura
-/// de produção. Aqui o que se testa é a reconstrução: o estado devolvido por ela é justamente o
-/// que faz a regra produzir `'recuperacao_servico'` em vez de `None`.
-fn classificar_segundo_design(
-    resultado: &Result<EstadoColetado, ErroColeta>,
-    anterior: &UltimoResultadoConhecido,
-) -> Option<&'static str> {
-    use UltimoResultadoConhecido::*;
-
-    match (resultado, anterior) {
-        (Err(_), _) => Some("falha_coleta"),
-        (Ok(EstadoColetado::ComProblema { .. } | EstadoColetado::Indisponivel { .. }), _) => {
-            Some("queda_servico")
-        }
-        (Ok(EstadoColetado::Operacional { .. }), UltimaFalhaColeta) => Some("recuperacao_coleta"),
-        (
-            Ok(EstadoColetado::Operacional { .. }),
-            UltimoSucesso(EstadoColetado::ComProblema { .. } | EstadoColetado::Indisponivel { .. }),
-        ) => Some("recuperacao_servico"),
-        (Ok(EstadoColetado::Operacional { .. }), _) => None,
-    }
-}
-
 /// Caso de borda da seção 14: o serviço se recuperou enquanto o Núcleo estava fora do ar. Sem a
 /// reconstrução, o primeiro sucesso casaria com `SemDados` e `classificar` devolveria `None` —
 /// nenhum Evento de recuperação, Alerta preso com `resolvido_em IS NULL` (Req 2.2/2.3).
@@ -284,7 +262,7 @@ async fn reconstrucao_estado_servicos_detecta_recuperacao_apos_restart() {
 
     let sem_dados = UltimoResultadoConhecido::SemDados;
     assert_eq!(
-        classificar_segundo_design(
+        classificar(
             &resultado.resultado,
             estado_reconstruido.get(&SERVICO_ID).unwrap_or(&sem_dados)
         ),
@@ -292,7 +270,7 @@ async fn reconstrucao_estado_servicos_detecta_recuperacao_apos_restart() {
         "o sucesso após a queda reconstruída deve classificar como recuperação, nunca None"
     );
     assert_eq!(
-        classificar_segundo_design(&resultado.resultado, &sem_dados),
+        classificar(&resultado.resultado, &sem_dados),
         None,
         "sem a reconstrução o mesmo sucesso seria descartado como sem transição"
     );
