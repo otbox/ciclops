@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::Value;
@@ -65,6 +66,39 @@ pub trait NotificationSink: Send + Sync {
     fn fechar(&self, id: u32);
 }
 
+/// Ponte segura do `NotificationSink` (síncrono, design seção 7) para código assíncrono.
+///
+/// As implementações reais usam `zbus::blocking`, cujo `Connection::session()` chama
+/// `Runtime::block_on` num runtime tokio estático: invocá-las diretamente na thread de um
+/// runtime tokio entra em pânico ("Cannot start a runtime from within a runtime"). Este helper
+/// executa o sumidouro em `tokio::task::spawn_blocking`, fora do contexto do runtime — é a ÚNICA
+/// via prevista para o Motor_Eventos (design seção 5.1) chamar o sink sem pânico.
+///
+/// Chamar `NotificationSink::notificar`/`fechar` diretamente de código async é **proibido**;
+/// ver a documentação de [`NotificacaoFreedesktop`] e [`NotificacaoPortal`]. O id e o erro
+/// devolvidos pelo sink são propagados sem alteração; uma falha da própria tarefa de bridge é
+/// mapeada para [`ErroNotificacao::FalhaChamada`].
+pub async fn notificar_em_tarefa(
+    sink: Arc<dyn NotificationSink>,
+    params: NotificacaoParams,
+) -> Result<u32, ErroNotificacao> {
+    tokio::task::spawn_blocking(move || sink.notificar(params))
+        .await
+        .map_err(|e| ErroNotificacao::FalhaChamada(format!("tarefa de notificação falhou: {e}")))?
+}
+
+/// Ponte segura de [`NotificationSink::fechar`] para código assíncrono.
+///
+/// Mesma motivação de [`notificar_em_tarefa`]: a implementação real usa `zbus::blocking`, que
+/// é proibido chamar diretamente na thread de um runtime tokio (ver
+/// [`NotificacaoFreedesktop`]). Como o contrato de `fechar` não devolve erro, uma falha da
+/// tarefa de bridge é apenas logada.
+pub async fn fechar_em_tarefa(sink: Arc<dyn NotificationSink>, id: u32) {
+    if let Err(e) = tokio::task::spawn_blocking(move || sink.fechar(id)).await {
+        tracing::debug!(erro = ?e, "Tarefa de fechamento de notificação falhou");
+    }
+}
+
 fn erro_chamada(e: zbus::Error) -> ErroNotificacao {
     let servico_ausente = match &e {
         zbus::Error::FDO(fdo_err) => matches!(&**fdo_err, zbus::fdo::Error::ServiceUnknown(_)),
@@ -78,22 +112,16 @@ fn erro_chamada(e: zbus::Error) -> ErroNotificacao {
 }
 
 /// Via principal: chamada `Notify` a `org.freedesktop.Notifications` (design seção 7).
+///
+/// Os métodos de [`NotificationSink`] são síncronos e usam `zbus::blocking`: **é proibido
+/// chamá-los diretamente na thread de um runtime tokio** — `Connection::session()` entraria em
+/// pânico ("Cannot start a runtime from within a runtime"). De código assíncrono, use
+/// [`notificar_em_tarefa`] / [`fechar_em_tarefa`], que executam o sink em `spawn_blocking`.
 pub struct NotificacaoFreedesktop;
 
 impl NotificationSink for NotificacaoFreedesktop {
     fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
-        let conn = Connection::session().map_err(|e| {
-            ErroNotificacao::ServicoIndisponivel(format!(
-                "Sessão D-Bus da sessão não disponível: {e}"
-            ))
-        })?;
-        let proxy = Proxy::new(
-            &conn,
-            SERVIDOR_NOTIFICACOES,
-            CAMINHO_SERVIDOR_NOTIFICACOES,
-            SERVIDOR_NOTIFICACOES,
-        )
-        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+        let proxy = self.proxy()?;
 
         let mut hints = HashMap::new();
         hints.insert("urgency", Value::U8(params.urgency));
@@ -124,16 +152,25 @@ impl NotificationSink for NotificacaoFreedesktop {
 }
 
 impl NotificacaoFreedesktop {
-    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
-        let conn = Connection::session()
-            .map_err(|e| ErroNotificacao::ServicoIndisponivel(e.to_string()))?;
-        let proxy = Proxy::new(
+    /// Conexão + proxy do `org.freedesktop.Notifications` reaproveitados por `notificar` e
+    /// `fechar_interno` (Minor do revisor): uma única construção, sem mudar o contrato.
+    fn proxy(&self) -> Result<Proxy<'static>, ErroNotificacao> {
+        let conn = Connection::session().map_err(|e| {
+            ErroNotificacao::ServicoIndisponivel(format!(
+                "Sessão D-Bus da sessão não disponível: {e}"
+            ))
+        })?;
+        Proxy::new(
             &conn,
             SERVIDOR_NOTIFICACOES,
             CAMINHO_SERVIDOR_NOTIFICACOES,
             SERVIDOR_NOTIFICACOES,
         )
-        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))
+    }
+
+    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
+        let proxy = self.proxy()?;
 
         proxy
             .call_noreply("CloseNotification", &(id,))
@@ -158,8 +195,10 @@ fn urgencia_portal(urgency: u8) -> &'static str {
 /// simplesmente por não haver expiração nesse caminho; os parâmetros chegam intactos a ele.
 ///
 /// Os métodos são síncronos (contrato do design seção 7) e fazem o bridge para as chamadas
-/// assíncronas do D-Bus por `zbus::blocking`: quem os invocar de contexto assíncrono tokio
-/// deve ponteá-los (ex.: `tokio::task::spawn_blocking`).
+/// assíncronas do D-Bus por `zbus::blocking`: **é proibido chamá-los diretamente na thread de
+/// um runtime tokio** — `Connection::session()` entra em pânico ("Cannot start a runtime from
+/// within a runtime"). De código assíncrono, use [`notificar_em_tarefa`] /
+/// [`fechar_em_tarefa`], que executam o sink em `tokio::task::spawn_blocking`.
 pub struct NotificacaoPortal {
     proximo_id: AtomicU32,
 }
@@ -181,16 +220,25 @@ impl NotificacaoPortal {
         format!("{PREFIXO_ID_PORTAL}{id}")
     }
 
-    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
-        let conn = Connection::session()
-            .map_err(|e| ErroNotificacao::ServicoIndisponivel(e.to_string()))?;
-        let proxy = Proxy::new(
+    /// Conexão + proxy do backend do portal reaproveitados por `notificar` e `fechar_interno`
+    /// (Minor do revisor): uma única construção, sem mudar o contrato.
+    fn proxy(&self) -> Result<Proxy<'static>, ErroNotificacao> {
+        let conn = Connection::session().map_err(|e| {
+            ErroNotificacao::ServicoIndisponivel(format!(
+                "Sessão D-Bus da sessão não disponível: {e}"
+            ))
+        })?;
+        Proxy::new(
             &conn,
             PORTAL_NOTIFICACOES,
             CAMINHO_PORTAL_NOTIFICACOES,
             INTERFACE_PORTAL_NOTIFICACOES,
         )
-        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))
+    }
+
+    fn fechar_interno(&self, id: u32) -> Result<(), ErroNotificacao> {
+        let proxy = self.proxy()?;
 
         proxy
             .call_noreply(
@@ -203,18 +251,7 @@ impl NotificacaoPortal {
 
 impl NotificationSink for NotificacaoPortal {
     fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
-        let conn = Connection::session().map_err(|e| {
-            ErroNotificacao::ServicoIndisponivel(format!(
-                "Sessão D-Bus da sessão não disponível: {e}"
-            ))
-        })?;
-        let proxy = Proxy::new(
-            &conn,
-            PORTAL_NOTIFICACOES,
-            CAMINHO_PORTAL_NOTIFICACOES,
-            INTERFACE_PORTAL_NOTIFICACOES,
-        )
-        .map_err(|e| ErroNotificacao::FalhaChamada(e.to_string()))?;
+        let proxy = self.proxy()?;
 
         let id = self
             .proximo_id
@@ -250,6 +287,10 @@ impl NotificationSink for NotificacaoPortal {
 /// A composição acontece dentro do próprio `NotificationSink`, então a Política_Atenção
 /// continua sem conhecer D-Bus. Falha de notificação nunca faz pânico: se as duas vias falham,
 /// o erro é só logado (`tracing::error!`); o Evento já foi persistido antes da tentativa.
+///
+/// Assim como as vias que compõe, **não deve ser chamada diretamente na thread de um runtime
+/// tokio** (as vias usam `zbus::blocking`); de código assíncrono, use
+/// [`notificar_em_tarefa`] / [`fechar_em_tarefa`].
 pub struct NotificacaoComFallback<P, F> {
     primario: P,
     fallback: F,
