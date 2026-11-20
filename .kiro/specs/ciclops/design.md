@@ -574,8 +574,13 @@ CREATE TABLE eventos (
     ocorrido_em TEXT NOT NULL,
     -- gerou_alerta = 1 sempre que existir uma linha correspondente em `alertas` para este Evento
     -- (gate ALERTAVEL = sim, seção 5.2), INDEPENDENTEMENTE de `manifestado` — ou seja, é 1 também
-    -- para um Evento Relevante suprimido pelo Modo Concentração. Escrito uma única vez, na mesma
-    -- transação que insere o Evento (nunca alterado depois, para manter a tabela append-only).
+    -- para um Evento Relevante suprimido pelo Modo Concentração.
+    -- SEMANTICA DE ESCRITA (reconciliada na 10ª iteração, Achado da revisão da Task 3.4): o INSERT
+    -- do Evento grava `gerou_alerta = 0`; o valor passa a 1 na MESMA transação que cria a linha
+    -- em `alertas` (tarefa 3.6). Isso NÃO reescreve o histórico do Evento — `eventos` continua
+    -- append-only no sentido de que nenhuma linha de Evento é removida e nenhum dado observado
+    -- (severidade, tipo, dados_brutos_json, ocorrido_em) é alterado; apenas esta flag derivada é
+    -- corrigida para refletir o Alerta que passou a existir.
     -- O Console (Requisito 4.1) usa este campo para a coluna "gerou Alerta"; para distinguir alerta
     -- silenciado de alerta notificado, o Console faz JOIN com `alertas.manifestado` (ver seção "Onde
     -- o Usuário de fato vê a contagem", seção 5.2).
