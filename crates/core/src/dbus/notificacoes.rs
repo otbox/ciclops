@@ -8,6 +8,8 @@
 //! já prepara a abstração para ele.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::Value;
@@ -49,6 +51,42 @@ pub trait NotificationSink: Send + Sync {
     /// Retorna o id da notificação (para replaces_id/CloseNotification futuros).
     fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao>;
     fn fechar(&self, id: u32);
+}
+
+/// `NotificationSink` falso que grava os parâmetros recebidos — design seção 15;
+/// permite testar o consumidor sem sessão D-Bus real. Disponível fora de `cfg(test)`
+/// para que os testes de integração em `crates/core/tests/` possam usá-lo.
+#[derive(Default)]
+pub struct FakeNotificacaoSink {
+    registro: Mutex<Vec<NotificacaoParams>>,
+    fechados: Mutex<Vec<u32>>,
+    proximo_id: AtomicU32,
+}
+
+impl FakeNotificacaoSink {
+    /// Cópia dos parâmetros gravados até agora.
+    pub fn registro(&self) -> Vec<NotificacaoParams> {
+        self.registro.lock().unwrap().clone()
+    }
+
+    /// Cópia dos ids fechados até agora.
+    pub fn fechados(&self) -> Vec<u32> {
+        self.fechados.lock().unwrap().clone()
+    }
+}
+
+impl NotificationSink for FakeNotificacaoSink {
+    fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
+        self.registro.lock().unwrap().push(params);
+        Ok(self
+            .proximo_id
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1))
+    }
+
+    fn fechar(&self, id: u32) {
+        self.fechados.lock().unwrap().push(id);
+    }
 }
 
 /// Implementação real do `NotificationSink` sobre `org.freedesktop.Notifications` (zbus, design seção 7).
@@ -144,8 +182,6 @@ impl NotificationSink for NotificacaoZbus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::Mutex;
 
     fn params_critico() -> NotificacaoParams {
         NotificacaoParams {
@@ -173,38 +209,8 @@ mod tests {
         }
     }
 
-    /// `NotificationSink` falso que grava os parâmetros recebidos — design seção 15;
-    /// permite testar o consumidor sem sessão D-Bus real.
-    #[derive(Default)]
-    struct FakeNotificacaoSink {
-        registro: Mutex<Vec<NotificacaoParams>>,
-        fechados: Mutex<Vec<u32>>,
-        proximo_id: AtomicU32,
-    }
-
-    impl FakeNotificacaoSink {
-        fn registro(&self) -> Vec<NotificacaoParams> {
-            self.registro.lock().unwrap().clone()
-        }
-
-        fn fechados(&self) -> Vec<u32> {
-            self.fechados.lock().unwrap().clone()
-        }
-    }
-
-    impl NotificationSink for FakeNotificacaoSink {
-        fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
-            self.registro.lock().unwrap().push(params);
-            Ok(self
-                .proximo_id
-                .fetch_add(1, Ordering::Relaxed)
-                .saturating_add(1))
-        }
-
-        fn fechar(&self, id: u32) {
-            self.fechados.lock().unwrap().push(id);
-        }
-    }
+    // `FakeNotificacaoSink` agora vive no módulo (público) — ver acima — e é reexportado
+    // por `use super::*` abaixo.
 
     #[test]
     fn test_fake_sink_grava_params_e_devolve_e_registra_fechamento() {
