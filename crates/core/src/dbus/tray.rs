@@ -24,36 +24,53 @@ use tracing::{error, info, warn};
 /// qualquer impacto relevante no orçamento de CPU do Requisito 14.4.
 const INTERVALO_ATUALIZACAO: Duration = Duration::from_secs(5);
 
+/// Fragmento SQL partilhado que mapeia a Severidade textual para uma ordem numérica.
+///
+/// Extraído para um único ponto porque o mapeamento não pode divergir entre a consulta
+/// da pior gravidade (ícone) e o resumo do DBusMenu: se um mudar e o outro não, o ícone e
+/// o menu poderiam discordar. `MAX` sobre texto não ordena por gravidade, por isso a
+/// ordem numérica é `Critico (3) > Relevante (2) > Informativo (1)`.
+///
+/// É um `macro_rules!` (e não uma `const`) porque `concat!` só aceita literais: assim o
+/// fragmento é expandido em tempo de compilação dentro das duas consultas, mantendo uma
+/// única fonte do mapeamento e nenhum custo de formatação em tempo de execução.
+macro_rules! fragmento_gravidade_max {
+    () => {
+        concat!(
+            "MAX(CASE eventos.severidade ",
+            "WHEN 'Critico' THEN 3 ",
+            "WHEN 'Relevante' THEN 2 ",
+            "WHEN 'Informativo' THEN 1 ",
+            "ELSE 0 END)"
+        )
+    };
+}
+
 /// Consulta da "pior Severidade ativa" (design seção 8.3).
 ///
-/// `MAX` sobre texto não ordena por gravidade, por isso a Severidade é mapeada para uma
-/// ordem numérica na própria consulta: `Critico (3) > Relevante (2) > Informativo (1)`.
 /// O filtro é só `alertas.resolvido_em IS NULL` — `manifestado` **não** participa,
 /// conforme a decisão de design (Achado 6 da revisão).
-pub const CONSULTA_PIOR_GRAVIDADE: &str = "SELECT MAX(CASE eventos.severidade \
-    WHEN 'Critico' THEN 3 \
-    WHEN 'Relevante' THEN 2 \
-    WHEN 'Informativo' THEN 1 \
-    ELSE 0 END) \
-    FROM alertas \
-    JOIN eventos ON alertas.evento_origem_id = eventos.id \
-    WHERE alertas.resolvido_em IS NULL";
+pub const CONSULTA_PIOR_GRAVIDADE: &str = concat!(
+    "SELECT ",
+    fragmento_gravidade_max!(),
+    " FROM alertas ",
+    "JOIN eventos ON alertas.evento_origem_id = eventos.id ",
+    "WHERE alertas.resolvido_em IS NULL"
+);
 
 /// Consulta do resumo do Estado_Ambiente para o primeiro item do DBusMenu (Req 17.3):
 /// pior Severidade entre Alertas não resolvidos e contagem de Serviços_Monitorados com problema.
 ///
 /// "Serviços_Monitorados com problema" = quantidade de `servico_id` distintos com ao menos
 /// um Alerta não resolvido (`alertas.resolvido_em IS NULL`), independentemente de `manifestado`.
-pub const CONSULTA_RESUMO_MENU: &str = "SELECT \
-    MAX(CASE eventos.severidade \
-        WHEN 'Critico' THEN 3 \
-        WHEN 'Relevante' THEN 2 \
-        WHEN 'Informativo' THEN 1 \
-        ELSE 0 END), \
-    COUNT(DISTINCT CASE WHEN alertas.servico_id IS NOT NULL THEN alertas.servico_id END) \
-    FROM alertas \
-    JOIN eventos ON alertas.evento_origem_id = eventos.id \
-    WHERE alertas.resolvido_em IS NULL";
+pub const CONSULTA_RESUMO_MENU: &str = concat!(
+    "SELECT ",
+    fragmento_gravidade_max!(),
+    ", COUNT(DISTINCT CASE WHEN alertas.servico_id IS NOT NULL THEN alertas.servico_id END) ",
+    "FROM alertas ",
+    "JOIN eventos ON alertas.evento_origem_id = eventos.id ",
+    "WHERE alertas.resolvido_em IS NULL"
+);
 
 /// As 4 variantes de ícone do Modo_Bordo (design seção 8.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
