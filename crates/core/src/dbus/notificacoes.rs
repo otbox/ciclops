@@ -196,14 +196,31 @@ impl NotificacaoFreedesktop {
     }
 }
 
-/// Mapeia a urgência numérica do protocolo de notificações para a string esperada pelo portal
-/// (`low`/`normal`/`high`). Crítico (2) vira `high`, preservando a gravidade no fallback.
-fn urgencia_portal(urgency: u8) -> &'static str {
-    if urgency >= 2 {
-        "high"
-    } else {
-        "normal"
+/// Mapeia a urgência numérica do protocolo de notificações para a chave `priority` do
+/// `org.freedesktop.portal.Notification`, cujos valores são `low`/`normal`/`high`/`urgent`.
+/// Informativo (0) vira `low`, Relevante (1) vira `normal` e Crítico (2 ou acima) vira `urgent`,
+/// preservando a gravidade no fallback.
+fn prioridade_portal(urgency: u8) -> &'static str {
+    match urgency {
+        0 => "low",
+        1 => "normal",
+        _ => "urgent", // 2 (Crítico) e acima
     }
+}
+
+/// Monta o vardict `notification` do `AddNotification` do portal. A chave é `priority` (com
+/// valores `low`/`normal`/`high`/`urgent`): `urgency` é o nome do hint de
+/// `org.freedesktop.Notifications`, que existe apenas na via principal.
+fn vardict_notificacao_portal(
+    summary: String,
+    body: String,
+    urgency: u8,
+) -> HashMap<&'static str, Value<'static>> {
+    let mut notificacao = HashMap::new();
+    notificacao.insert("title", Value::from(summary));
+    notificacao.insert("body", Value::from(body));
+    notificacao.insert("priority", Value::from(prioridade_portal(urgency)));
+    notificacao
 }
 
 /// Segunda via: backend do XDG Desktop Portal de notificações (Req 8.2, design seção 11).
@@ -275,10 +292,8 @@ impl NotificationSink for NotificacaoPortal {
             .proximo_id
             .fetch_add(1, Ordering::Relaxed)
             .saturating_add(1);
-        let mut notificacao: HashMap<&'static str, Value<'static>> = HashMap::new();
-        notificacao.insert("title", Value::from(params.summary));
-        notificacao.insert("body", Value::from(params.body));
-        notificacao.insert("urgency", Value::from(urgencia_portal(params.urgency)));
+        let notificacao =
+            vardict_notificacao_portal(params.summary, params.body, params.urgency);
 
         // AddNotification(application_id: s, id: s, notification: a{sv}) — sem valor de
         // retorno; devolvemos um id numérico local para fechar a notificação depois.
@@ -484,10 +499,32 @@ mod tests {
     }
 
     #[test]
-    fn test_urgencia_portal_mapeia_critico_para_high() {
-        assert_eq!(urgencia_portal(2), "high");
-        assert_eq!(urgencia_portal(1), "normal");
-        assert_eq!(urgencia_portal(0), "normal");
+    fn test_prioridade_portal_mapeia_critico_para_urgent() {
+        assert_eq!(prioridade_portal(2), "urgent");
+        assert_eq!(prioridade_portal(1), "normal");
+        assert_eq!(prioridade_portal(0), "low");
+    }
+
+    #[test]
+    fn test_vardict_portal_usa_chave_priority_para_preservar_critico() {
+        let params = params_critico();
+        let vardict = vardict_notificacao_portal(
+            params.summary.clone(),
+            params.body.clone(),
+            params.urgency,
+        );
+
+        assert!(
+            !vardict.contains_key("urgency"),
+            "`urgency` é hint do org.freedesktop.Notifications, não chave do portal"
+        );
+        assert_eq!(
+            vardict.get("priority"),
+            Some(&Value::from("urgent")),
+            "o portal espera `priority = urgent` para Crítico"
+        );
+        assert_eq!(vardict.get("title"), Some(&Value::from(params.summary)));
+        assert_eq!(vardict.get("body"), Some(&Value::from(params.body)));
     }
 
     #[test]
