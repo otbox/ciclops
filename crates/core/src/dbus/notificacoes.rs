@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::Value;
@@ -63,6 +64,60 @@ pub trait NotificationSink: Send + Sync {
     /// Retorna o id da notificação (para replaces_id/CloseNotification futuros).
     fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao>;
     fn fechar(&self, id: u32);
+}
+
+/// `NotificationSink` falso que apenas grava os parâmetros recebidos — design seção 15.
+///
+/// Vive fora do módulo `#[cfg(test)]` para que os testes de integração em `crates/core/tests/`
+/// consigam observar o `NotificacaoParams` gerado para um Evento sem sessão D-Bus real. Os
+/// registros ficam em `Arc<Mutex<_>>` para o sumidouro poder ser compartilhado como
+/// `Arc<dyn NotificationSink>`; `que_falha` simula um serviço ausente/falha de chamada para
+/// exercitar o fallback. Não usar fora de testes.
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct FakeNotificacaoSink {
+    registro: Arc<Mutex<Vec<NotificacaoParams>>>,
+    fechados: Arc<Mutex<Vec<u32>>>,
+    proximo_id: Arc<AtomicU32>,
+    falhar_com: Option<ErroNotificacao>,
+}
+
+#[doc(hidden)]
+impl FakeNotificacaoSink {
+    /// Constrói um sumidouro que devolve `erro` em `notificar` (após gravar os parâmetros).
+    pub fn que_falha(erro: ErroNotificacao) -> Self {
+        Self {
+            falhar_com: Some(erro),
+            ..Self::default()
+        }
+    }
+
+    /// Cópia dos parâmetros de todas as chamadas `notificar` recebidas, em ordem.
+    pub fn registro(&self) -> Vec<NotificacaoParams> {
+        self.registro.lock().unwrap().clone()
+    }
+
+    /// Cópia dos ids de todas as chamadas `fechar` recebidas, em ordem.
+    pub fn fechados(&self) -> Vec<u32> {
+        self.fechados.lock().unwrap().clone()
+    }
+}
+
+impl NotificationSink for FakeNotificacaoSink {
+    fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
+        self.registro.lock().unwrap().push(params);
+        if let Some(erro) = &self.falhar_com {
+            return Err(erro.clone());
+        }
+        Ok(self
+            .proximo_id
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1))
+    }
+
+    fn fechar(&self, id: u32) {
+        self.fechados.lock().unwrap().push(id);
+    }
 }
 
 fn erro_chamada(e: zbus::Error) -> ErroNotificacao {
@@ -341,51 +396,6 @@ mod tests {
             actions: Vec::new(),
             urgency: 1,
             expire_timeout_ms: -1,
-        }
-    }
-
-    /// `NotificationSink` falso que grava os parâmetros recebidos — design seção 15;
-    /// permite testar o consumidor sem sessão D-Bus real. `que_falha` simula um serviço
-    /// ausente/falha de chamada para exercitar o fallback.
-    #[derive(Clone, Default)]
-    struct FakeNotificacaoSink {
-        registro: Arc<Mutex<Vec<NotificacaoParams>>>,
-        fechados: Arc<Mutex<Vec<u32>>>,
-        proximo_id: Arc<AtomicU32>,
-        falhar_com: Option<ErroNotificacao>,
-    }
-
-    impl FakeNotificacaoSink {
-        fn que_falha(erro: ErroNotificacao) -> Self {
-            Self {
-                falhar_com: Some(erro),
-                ..Self::default()
-            }
-        }
-
-        fn registro(&self) -> Vec<NotificacaoParams> {
-            self.registro.lock().unwrap().clone()
-        }
-
-        fn fechados(&self) -> Vec<u32> {
-            self.fechados.lock().unwrap().clone()
-        }
-    }
-
-    impl NotificationSink for FakeNotificacaoSink {
-        fn notificar(&self, params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
-            self.registro.lock().unwrap().push(params);
-            if let Some(erro) = &self.falhar_com {
-                return Err(erro.clone());
-            }
-            Ok(self
-                .proximo_id
-                .fetch_add(1, Ordering::Relaxed)
-                .saturating_add(1))
-        }
-
-        fn fechar(&self, id: u32) {
-            self.fechados.lock().unwrap().push(id);
         }
     }
 
