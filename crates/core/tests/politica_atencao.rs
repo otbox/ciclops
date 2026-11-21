@@ -55,14 +55,17 @@
 //! - Requisitos: `.kiro/specs/ciclops/requirements.md` — Requisitos 2 (2.1–2.4), 6 (6.1–6.5, 6.6,
 //!   6.7) e 7 (7.1–7.4).
 
+// Fixture específica desta suíte: incluída diretamente para não ser compilada pelos
+// demais alvos de teste que só usam `apoio::servicos_teste`.
 #[allow(dead_code)]
-mod apoio;
+#[path = "apoio/politica_fixtures.rs"]
+mod politica_fixtures;
 
 use ciclops_core::atencao::politica::{processar_evento, AcoesEmitir};
 use ciclops_core::modelo::{ConfigTipoEvento, ModoOperacao, Severidade};
 use std::time::{Duration, Instant};
 
-use apoio::politica_fixtures::{
+use politica_fixtures::{
     chave, config_para, evento, sem_alertas, DEBOUNCE_PADRAO, SERVICO_ID, TIPO_EVENTO_FALL,
     TIPO_EVENTO_RECUPERACAO, TIPO_EVENTO_TEMPO_ESGOTADO,
 };
