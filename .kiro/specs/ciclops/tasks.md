@@ -214,7 +214,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Design: seção 15 (linha "Notificação D-Bus", teste dedicado citado no design).
     - Arquivos: `crates/core/tests/notificacao_critica.rs`.
     - Pronto: gera um Evento Crítico sintético, captura o `NotificacaoParams` recebido por um `NotificationSink` de teste (grava, não chama D-Bus real) e falha o teste se `expire_timeout_ms != 0`.
-  - [ ] 3.19 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
+  - [ ] 3.19 Ligar a Política_Atenção ao Motor_Eventos (persistência do Alerta e entrega dos efeitos)
+    - Requisito: 2.1, 2.2, 2.3, 2.4, 6.1, 6.2, 6.3, 6.5, 8.1, 8.3.
+    - Design: seção 5.2 (fluxograma completo), seção 5.3 (Resolvido), seção 5.4 (a função pura NÃO faz I/O — "quem persiste o Alerta e entrega os efeitos é o chamador"), seção 7 (`NotificationSink`), seção 9.2 (`alertas`).
+    - Origem: tarefa acrescentada durante a execução — as Tasks 3.4/3.5/3.6/3.7 construíram as peças (persistência do Evento, `AlertasAbertos`, `processar_evento` pura, regra Resolvido), mas **nenhuma tarefa conecta a política ao motor**: `processar_evento` não é chamada por ninguém, a linha em `alertas` nunca é criada, `eventos.gerou_alerta` nunca passa a 1 e nenhum efeito (notificação visual, fala) é emitido. A Capacidade 2 só fecha com esta ligação.
+    - Arquivos: `crates/core/src/eventos/motor.rs` (o `ProcessadorResultado`/`processar` que hoje só registra o Evento e agrupa a contagem), `crates/core/src/persistencia/` (gravar a linha de `alertas` e marcar `gerou_alerta` na mesma transação), `crates/core/src/dbus/notificacoes.rs` (efeitos via `notificar_em_tarefa`/`fechar_em_tarefa`, NUNCA a chamada bloqueante direta).
+    - Pronto: para cada Evento classificado, o motor chama `processar_evento` com o `Modo_Operacao` vigente e o relógio injetado, e então (1) grava a linha em `alertas` quando a política decidiu abrir um episódio, marcando `eventos.gerou_alerta = 1` **na mesma transação**; (2) incrementa a contagem quando a política decidiu agrupar; (3) entrega os efeitos: `notificacao_visual` via `notificar_em_tarefa` (com `replaces_id` no caso de `atualizacao_contagem`), `resposta_falada` para a fila de TTS, e o fechamento da notificação original na recuperação. Ordem garantida: **persistir antes de notificar**. Nenhum efeito pode abortar o loop do motor (falha de notificação é logada, não fática). Teste de integração de ponta a ponta pela fila real do motor: queda → Alerta gravado + notificação emitida; repetição dentro da janela → contagem incrementada e notificação ATUALIZADA (não nova); serviço fora além da janela → nenhum Alerta novo, nenhuma notificação; recuperação → Alerta resolvido e notificação fechada.
+  - [ ] 3.20 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
 
 ---
 
