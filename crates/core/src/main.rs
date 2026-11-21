@@ -1,4 +1,6 @@
 use ciclops_core::coletores::registro::RegistroColetores;
+use ciclops_core::dbus::notificacoes::NotificacaoZbus;
+use ciclops_core::eventos::motor::{EfeitosMotor, FalaNula};
 use ciclops_core::eventos::{EstadoAmbiente, MotorEventos, VerificadorInicial, CAPACIDADE_CANAL};
 use ciclops_core::ipc::consultas::Consultas;
 use ciclops_core::ipc::servidor::{
@@ -77,7 +79,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Todas as tarefas de Coletor (até 50) apenas clonarão `remetente_raiz` e enviarão
         // `ResultadoColeta`; nenhuma delas escreve em AlertasAbertos/eventos/alertas.
         let (remetente_raiz, receptor) = mpsc::channel::<ResultadoColeta>(CAPACIDADE_CANAL);
-        let mut motor = MotorEventos::new(conn_motor);
+        // Efeitos da Política_Atenção (Task 3.19): notificação D-Bus com fallback ao portal XDG,
+        // o mesmo Modo_Operação da bandeja e a seam da fila de TTS (Task 6.12, ainda sem fila real).
+        let efeitos = EfeitosMotor {
+            notificacao: Arc::new(NotificacaoZbus::new()),
+            modo: modo_memoria.clone(),
+            fala: Arc::new(FalaNula),
+        };
+        let mut motor = MotorEventos::com_efeitos(conn_motor, efeitos);
         let tarefa_motor = tokio::spawn(async move {
             motor.executar(receptor).await;
         });

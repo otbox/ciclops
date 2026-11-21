@@ -5,22 +5,35 @@
 //! única a possuir esse estado e a conexão SQLite do caminho de decisão, que por isso não
 //! precisa de `Mutex`/`RwLock`: a exclusividade vem de ser o único consumidor do canal.
 //!
-//! A classificação (tarefa 3.3) e a gravação do Evento em `eventos` (tarefa 3.4) acontecem dentro
-//! deste mesmo consumidor, antes de qualquer decisão de Alerta/notificação — "logar primeiro,
-//! notificar depois" (design seção 5.2). As tarefas seguintes acrescentam a política e os efeitos
-//! neste mesmo ponto, sem introduzir lock compartilhado. As únicas leituras de SQLite fora do
-//! consumidor acontecem uma vez no bootstrap, para reconstruir `EstadoServicos` (tarefa 3.2) e
-//! `AlertasAbertos` (tarefa 3.5) — design seção 5.1.
+//! Para cada item, a ordem é fixada pelo design seção 5.2: classificar → registrar o Evento
+//! (nó `LOG`) → chamar a Política_Atenção pura com o relógio injetado → **persistir** a decisão
+//! (linha em `alertas` + `gerou_alerta = 1` na mesma transação, contagem, resolução) → **só
+//! então** entregar os efeitos (notificação visual, Resposta_Falada, fechamento na recuperação).
+//! A política não faz I/O; quem persiste e entrega é este motor, como descreve a seção 5.4.
+//!
+//! As únicas leituras de SQLite fora do consumidor acontecem uma vez no bootstrap, para
+//! reconstruir `EstadoServicos` (tarefa 3.2) e `AlertasAbertos` (tarefa 3.5) — design seção 5.1.
 
+use crate::atencao::configuracao::{carregar_config_tipo_evento, resolver_debounce_segundos_opt};
+use crate::atencao::modo_operacao::ModoOperacaoMemoria;
+use crate::atencao::politica::{processar_evento, AcoesEmitir, Recuperacao};
+use crate::dbus::notificacoes::{
+    fechar_em_tarefa, notificar_em_tarefa, ErroNotificacao, NotificacaoParams, NotificationSink,
+    ICONE_CRITICO, ICONE_RELEVANTE,
+};
 use crate::eventos::{classificar, registrar_evento};
 use crate::modelo::{
-    AlertaAberto, AlertasAbertos, EstadoColetado, EstadoServicos, ResultadoColeta,
-    UltimoResultadoConhecido,
+    AlertaAberto, AlertasAbertos, ErroColeta, EstadoColetado, EstadoServicos,
+    Evento, ResultadoColeta, Severidade, UltimoResultadoConhecido,
 };
-use chrono::{DateTime, Utc};
+use crate::persistencia::alertas::{
+    atualizar_alerta, criar_alerta, registrar_notificacao, resolver_alertas, DadosNovoAlerta,
+};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension};
 use std::io;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::Receiver;
 use tracing::{debug, error};
@@ -32,15 +45,14 @@ pub const CAPACIDADE_CANAL: usize = 1024;
 
 /// Ponto de extensão do processamento de cada `ResultadoColeta`.
 ///
-/// A implementação padrão só registra a chegada do item. A classificação e a persistência do
-/// Evento (tarefas 3.3/3.4) já vivem no Motor_Eventos, antes desta chamada; as tarefas seguintes
-/// acrescentam a política e os efeitos também dentro da única tarefa consumidora. Os testes
+/// A implementação padrão só registra a chegada do item. A classificação, a persistência do
+/// Evento, a política e os efeitos já vivem no Motor_Eventos, antes desta chamada; os testes
 /// injetam um processador que observa o que foi entregue.
 pub trait ProcessadorResultado: Send {
     fn processar(&mut self, resultado: ResultadoColeta);
 }
 
-/// Processador padrão, usado no bootstrap até a lógica de decisão ser implementada.
+/// Processador padrão, usado no bootstrap.
 struct ProcessadorNulo;
 
 impl ProcessadorResultado for ProcessadorNulo {
@@ -50,6 +62,74 @@ impl ProcessadorResultado for ProcessadorNulo {
             tipo_verificacao = resultado.tipo_verificacao,
             "Motor_Eventos recebeu um ResultadoColeta"
         );
+    }
+}
+
+/// Sumidouro da Resposta_Falada (design seção 6.5): a fila serializada de `espeak-ng` da Task
+/// 6.12 ainda não existe neste worktree, então o motor depende apenas desta seam. Quando a fila
+/// real chegar, basta implementar esta trait encaminhando o texto para o `tokio::mpsc` consumido
+/// pela tarefa única de TTS — nenhuma linha da política ou do motor precisa mudar.
+pub trait SumidouroFala: Send + Sync {
+    fn falar(&self, texto: &str);
+}
+
+/// Implementação padrão (sem áudio), usada quando a voz não foi ligada no bootstrap.
+pub struct FalaNula;
+
+impl SumidouroFala for FalaNula {
+    fn falar(&self, _texto: &str) {}
+}
+
+/// Sumidouro de fala de teste: apenas grava os textos entregues, sem abrir `espeak-ng`.
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct FalaFalsa {
+    textos: Arc<Mutex<Vec<String>>>,
+}
+
+#[doc(hidden)]
+impl FalaFalsa {
+    pub fn textos(&self) -> Vec<String> {
+        self.textos.lock().unwrap().clone()
+    }
+}
+
+impl SumidouroFala for FalaFalsa {
+    fn falar(&self, texto: &str) {
+        self.textos.lock().unwrap().push(texto.to_string());
+    }
+}
+
+/// Sumidouro de notificação usado quando nenhum foi injetado (tests/ chamadas diretas a
+/// `MotorEventos::new`). Devolve id 0, que o motor interpreta como "nenhuma notificação em tela".
+struct SemNotificacao;
+
+impl NotificationSink for SemNotificacao {
+    fn notificar(&self, _params: NotificacaoParams) -> Result<u32, ErroNotificacao> {
+        Ok(0)
+    }
+
+    fn fechar(&self, _id: u32) {}
+}
+
+/// Dependências de efeitos do Motor_Eventos, injetadas no bootstrap do `ciclops-core`.
+///
+/// `notificacao` é o `NotificationSink` real (`NotificacaoZbus`, com fallback ao portal XDG) e
+/// `modo` é a mesma instância de `ModoOperacaoMemoria` usada pela bandeja — um clone compartilha
+/// o estado, sem `Mutex` novo sobre `AlertasAbertos`. `fala` é a seam da fila de TTS (seção 6.5).
+pub struct EfeitosMotor {
+    pub notificacao: Arc<dyn NotificationSink>,
+    pub modo: ModoOperacaoMemoria,
+    pub fala: Arc<dyn SumidouroFala>,
+}
+
+impl Default for EfeitosMotor {
+    fn default() -> Self {
+        Self {
+            notificacao: Arc::new(SemNotificacao),
+            modo: ModoOperacaoMemoria::new(),
+            fala: Arc::new(FalaNula),
+        }
     }
 }
 
@@ -67,7 +147,7 @@ fn reconstruir_estado_servicos(conn: &Connection) -> rusqlite::Result<EstadoServ
 
     let mut consulta_evento = conn.prepare(
         "SELECT tipo_evento FROM eventos
-         WHERE servico_id = ? ORDER BY ocorrido_em DESC LIMIT 1",
+          WHERE servico_id = ? ORDER BY ocorrido_em DESC LIMIT 1",
     )?;
 
     let mut estado = EstadoServicos::new();
@@ -138,7 +218,7 @@ fn reconstruir_alertas_abertos(conn: &Connection) -> rusqlite::Result<AlertasAbe
     let agora = Instant::now();
     let mut consulta = conn.prepare(
         "SELECT id, servico_id, tipo_evento, contagem, manifestado, aberto_em, fim_janela_debounce
-         FROM alertas WHERE resolvido_em IS NULL",
+          FROM alertas WHERE resolvido_em IS NULL",
     )?;
     let linhas = consulta.query_map([], |linha| {
         Ok((
@@ -186,22 +266,39 @@ pub struct MotorEventos {
     /// uma única vez (design seção 5.1); durante a operação é somente estado em memória.
     estado_servicos: EstadoServicos,
     processador: Box<dyn ProcessadorResultado>,
+    /// Sumidouros dos efeitos decididos pela política (notificação, fala e modo vigente).
+    efeitos: EfeitosMotor,
 }
 
 impl MotorEventos {
-    /// Constrói o Motor_Eventos com o processamento padrão (somente observação da chegada).
+    /// Constrói o Motor_Eventos com processamento padrão e efeitos silenciosos (sem D-Bus/fala).
     pub fn new(conn: Connection) -> Self {
         Self::com_processador(conn, Box::new(ProcessadorNulo))
     }
 
-    /// Permite injetar o processamento de cada item (usado pelos testes e pelas tarefas seguintes).
+    /// Permite injetar o processamento de cada item, mantendo os efeitos padrão (usado pelos
+    /// testes que não exercitam notificação).
+    pub fn com_processador(conn: Connection, processador: Box<dyn ProcessadorResultado>) -> Self {
+        Self::com_processador_e_efeitos(conn, processador, EfeitosMotor::default())
+    }
+
+    /// Constrói o motor com os sumidouros reais injetados pelo bootstrap (usado pelo `main.rs`).
+    pub fn com_efeitos(conn: Connection, efeitos: EfeitosMotor) -> Self {
+        Self::com_processador_e_efeitos(conn, Box::new(ProcessadorNulo), efeitos)
+    }
+
+    /// Construtor completo: injeta ao mesmo tempo o observador de resultados e os efeitos.
     ///
     /// As reconstruções de `EstadoServicos` e `AlertasAbertos` acontecem aqui, antes de
     /// `executar` começar a consumir o canal. Um erro de esquema/consulta é fatal no bootstrap:
     /// seguir com os mapas vazios faria o Núcleo perder a detecção de recuperação de um serviço
     /// que ficou bom enquanto ele estava fora do ar e reabrir um episódio já em andamento,
     /// duplicando o Alerta (design seção 5.1).
-    pub fn com_processador(conn: Connection, processador: Box<dyn ProcessadorResultado>) -> Self {
+    pub fn com_processador_e_efeitos(
+        conn: Connection,
+        processador: Box<dyn ProcessadorResultado>,
+        efeitos: EfeitosMotor,
+    ) -> Self {
         let estado_servicos = reconstruir_estado_servicos(&conn)
             .expect("falha ao reconstruir EstadoServicos do SQLite no bootstrap");
         let alertas_abertos = reconstruir_alertas_abertos(&conn)
@@ -212,6 +309,7 @@ impl MotorEventos {
             alertas_abertos,
             estado_servicos,
             processador,
+            efeitos,
         }
     }
 
@@ -219,67 +317,16 @@ impl MotorEventos {
     /// descartados. Chamada uma única vez, numa tarefa `tokio::spawn` de vida longa.
     pub async fn executar(&mut self, mut receptor: Receiver<ResultadoColeta>) {
         while let Some(resultado) = receptor.recv().await {
-            self.processar(resultado);
+            self.processar(resultado).await;
         }
         debug!("Canal de coletas encerrado; Motor_Eventos finalizando");
     }
 
-    /// Gate `EPISODIO`/`CONTAGEM` da seção 5.2 (Opção B) aplicado sobre um episódio reconstruído
-    /// no bootstrap: se já existe um `Alerta` não resolvido para o par, um Evento repetido nunca
-    /// abre outro — dentro da janela ele incrementa a `contagem` (no banco e no mapa), depois dela
-    /// a contagem fica congelada. A criação de um episódio novo (ramo `NOVO`) e a resolução (nó
-    /// `LIMPA`) pertencem às tarefas 3.6/3.7; sem entrada no mapa este método não faz nada.
-    fn agrupar_em_alerta_aberto(&mut self, servico_id: i64, tipo_evento: &str) {
-        let Some(alerta) = self
-            .alertas_abertos
-            .get_mut(&(servico_id, tipo_evento.to_string()))
-        else {
-            return;
-        };
-
-        if Instant::now() > alerta.fim_contagem {
-            debug!(
-                alerta_id = alerta.alerta_id,
-                servico_id,
-                tipo_evento,
-                "Evento repetido após fim_contagem: contagem congelada, nenhum Alerta novo"
-            );
-            return;
-        }
-
-        let nova_contagem = alerta.contagem + 1;
-        match self.conn.execute(
-            "UPDATE alertas SET contagem = ?1 WHERE id = ?2 AND resolvido_em IS NULL",
-            rusqlite::params![nova_contagem, alerta.alerta_id],
-        ) {
-            Ok(1) => {
-                alerta.contagem = nova_contagem;
-                debug!(
-                    alerta_id = alerta.alerta_id,
-                    servico_id,
-                    tipo_evento,
-                    contagem = nova_contagem,
-                    "Evento repetido agrupado no Alerta aberto (janela de contagem vigente)"
-                );
-            }
-            Ok(_) => error!(
-                alerta_id = alerta.alerta_id,
-                "o Alerta aberto reconstruído desapareceu do SQLite ao agrupar"
-            ),
-            Err(erro) => error!(
-                alerta_id = alerta.alerta_id,
-                erro = ?erro,
-                "falha ao atualizar contagem do Alerta aberto ao agrupar"
-            ),
-        }
-    }
-
     /// Único ponto onde um `ResultadoColeta` é tratado. A ordem é fixada pelo design seção 5.2:
     /// classificar com o estado anterior → registrar o Evento (nó `LOG`, sempre que houver
-    /// transição) → agrupar num episódio já aberto → atualizar `EstadoServicos` → decisão de
-    /// Alerta/efeitos (tarefas seguintes). Sem locks: este método só é chamado pelo único
-    /// consumidor do canal.
-    fn processar(&mut self, resultado: ResultadoColeta) {
+    /// transição) → aplicar a Política_Atenção e persistir a decisão → atualizar `EstadoServicos`
+    /// → entregar os efeitos. Sem locks: este método só é chamado pelo único consumidor do canal.
+    async fn processar(&mut self, resultado: ResultadoColeta) {
         let anterior = self
             .estado_servicos
             .get(&resultado.servico_id)
@@ -289,6 +336,7 @@ impl MotorEventos {
 
         // Nó `LOG`: grava ANTES de qualquer decisão de Alerta ou notificação, inclusive para
         // Eventos Informativos (Req 4.4/6.1). Um tipo sem transição (None) não gera linha alguma.
+        let mut evento_persistido = None;
         if let Some(tipo_evento) = tipo_evento {
             match registrar_evento(&self.conn, &resultado, tipo_evento) {
                 Ok(evento) => {
@@ -296,11 +344,7 @@ impl MotorEventos {
                         evento_id = evento.id,
                         tipo_evento, "Evento classificado persistido antes da decisão de Alerta"
                     );
-
-                    // Tarefa 3.5: o episódio aberto sobrevive ao restart e continua suprimindo
-                    // novos Alertas — o Evento repetido é agrupado no Alerta reconstruído, nunca
-                    // duplicado. Só agrupa depois de o Evento ter sido persistido (log first).
-                    self.agrupar_em_alerta_aberto(resultado.servico_id, tipo_evento);
+                    evento_persistido = Some(evento);
                 }
                 Err(erro) => error!(
                     servico_id = resultado.servico_id,
@@ -321,8 +365,312 @@ impl MotorEventos {
         self.estado_servicos
             .insert(resultado.servico_id, novo_estado);
 
-        // Ponto de extensão/observação: continua intacto para os testes e para as tarefas 3.5+.
+        // A política só entra em cena quando há um Evento persistido: é o `evento_origem_id` da
+        // futura linha em `alertas` e o dono da Severidade/Coletor usados nos efeitos.
+        if let Some(evento) = evento_persistido {
+            self.aplicar_politica(&evento).await;
+        }
+
+        // Ponto de extensão/observação: continua intacto para os testes.
         self.processador.processar(resultado);
+    }
+
+    /// Liga a Política_Atenção ao caminho de decisão: chama a função pura com o modo vigente e o
+    /// relógio injetado, persiste o que ela decidiu e só depois entrega os efeitos.
+    async fn aplicar_politica(&mut self, evento: &Evento) {
+        // Deixar a configuração cair aqui (em vez de dentro da política) preserva a pureza dela.
+        // O debounce efetivo respeita o override por Serviço_Monitorado (Req 10.3 x Req 6.6).
+        let Ok(mut config) = carregar_config_tipo_evento(&self.conn, &evento.tipo_evento) else {
+            error!(
+                servico_id = evento.servico_id,
+                tipo_evento = evento.tipo_evento,
+                "config_tipo_evento ausente/inválida: política não aplicada"
+            );
+            return;
+        };
+        match resolver_debounce_segundos_opt(&self.conn, evento.servico_id, &evento.tipo_evento) {
+            Ok(debounce) => config.debounce_segundos = debounce,
+            Err(erro) => debug!(
+                erro = ?erro,
+                tipo_evento = evento.tipo_evento,
+                "falha ao resolver override de debounce; usando o valor do tipo de Evento"
+            ),
+        }
+
+        // Cópia do estado anterior: serve para detectar o que a política mudou (novo episódio,
+        // agrupamento, manifestação tardia, resolução) e para desfazer o mapa se a persistência
+        // falhar — memória e SQLite nunca podem divergir sobre se o episódio está aberto.
+        let antes = self.alertas_abertos.clone();
+        let chave = (
+            evento.servico_id.unwrap_or_default(),
+            evento.tipo_evento.clone(),
+        );
+        let servico_id = chave.0;
+        let agora = Instant::now();
+        let modo = self.efeitos.modo.atual();
+
+        let (_, acoes) = processar_evento(
+            &mut self.alertas_abertos,
+            evento,
+            &config,
+            modo,
+            agora,
+        );
+
+        let agora_txt = Utc::now().to_rfc3339();
+
+        // 1) Regra "Resolvido" (seção 5.3): a política removeu do mapa todos os episódios abertos
+        // do Serviço. Persistir antes de notificar — inclusive antes de fechar a notificação.
+        let resolvidas: Vec<i64> = antes
+            .iter()
+            .filter(|((sid, _), _)| *sid == servico_id)
+            .filter(|(chave, _)| !self.alertas_abertos.contains_key(chave))
+            .map(|(_, alerta)| alerta.alerta_id)
+            .collect();
+        let mut notificacoes_a_fechar = Vec::new();
+        if !resolvidas.is_empty() {
+            match resolver_alertas(&mut self.conn, &resolvidas, &agora_txt) {
+                Ok(ids) => notificacoes_a_fechar = ids,
+                Err(erro) => {
+                    error!(servico_id, erro = ?erro, "falha ao marcar Alertas como resolvidos");
+                    self.alertas_abertos = antes;
+                    return;
+                }
+            }
+        }
+
+        // 2) Ramo `NOVO`: criar a linha em `alertas` e marcar `gerou_alerta = 1` juntos.
+        if !antes.contains_key(&chave) && self.alertas_abertos.contains_key(&chave) {
+            let (contagem, manifestado) = {
+                let alerta = self.alertas_abertos.get(&chave).expect("episódio recém-criado");
+                (alerta.contagem, alerta.manifestado)
+            };
+            let evento_id = evento
+                .id
+                .expect("Evento persistido por registrar_evento sempre tem id");
+            let fim = Utc::now() + ChronoDuration::seconds(config.debounce_segundos as i64);
+            let dados = DadosNovoAlerta {
+                evento_id,
+                servico_id: evento.servico_id,
+                tipo_evento: &evento.tipo_evento,
+                contagem,
+                manifestado,
+                aberto_em: &agora_txt,
+                fim_janela_debounce: &fim.to_rfc3339(),
+            };
+            match criar_alerta(&mut self.conn, &dados) {
+                Ok(id) => {
+                    self.alertas_abertos
+                        .get_mut(&chave)
+                        .expect("episódio recém-criado")
+                        .alerta_id = id;
+                }
+                Err(erro) => {
+                    error!(
+                        servico_id,
+                        tipo_evento = evento.tipo_evento,
+                        erro = ?erro,
+                        "falha ao criar Alerta e marcar gerou_alerta"
+                    );
+                    self.alertas_abertos = antes;
+                    return;
+                }
+            }
+        } else if let (Some(anterior), Some(atual)) =
+            (antes.get(&chave), self.alertas_abertos.get(&chave))
+        {
+            // Ramos `AGRUPA` (contagem) e manifestação tardia (manifestado 0 -> 1).
+            if anterior.contagem != atual.contagem || anterior.manifestado != atual.manifestado {
+                if let Err(erro) = atualizar_alerta(
+                    &self.conn,
+                    atual.alerta_id,
+                    atual.contagem,
+                    atual.manifestado,
+                ) {
+                    error!(
+                        alerta_id = atual.alerta_id,
+                        erro = ?erro,
+                        "falha ao atualizar contagem/manifestação do Alerta aberto"
+                    );
+                    self.alertas_abertos = antes;
+                    return;
+                }
+            }
+        }
+
+        // 3) Só agora, com o estado persistido, entregamos os efeitos ao Usuário.
+        self.entregar_efeitos(evento, &acoes, &chave).await;
+        for id in notificacoes_a_fechar {
+            fechar_em_tarefa(self.efeitos.notificacao.clone(), id).await;
+        }
+    }
+
+    /// Entrega os canais independentes de `AcoesEmitir`. Nenhuma falha aqui é fatal: o Evento e
+    /// o Alerta já foram persistidos antes desta chamada (design seção 11).
+    async fn entregar_efeitos(
+        &mut self,
+        evento: &Evento,
+        acoes: &AcoesEmitir,
+        chave: &(i64, String),
+    ) {
+        if let Some(visual) = &acoes.notificacao_visual {
+            let replaces_id = self.id_notificacao(chave).unwrap_or(0);
+            let contagem = self
+                .alertas_abertos
+                .get(chave)
+                .map(|alerta| alerta.contagem)
+                .unwrap_or(1);
+            let params = Self::params_notificacao(
+                &self.conn,
+                evento,
+                visual.severidade,
+                replaces_id,
+                contagem,
+            );
+            self.notificar_e_registrar(params, chave).await;
+        }
+
+        if let Some(atualizacao) = &acoes.atualizacao_contagem {
+            // A política não conhece o id em tela: `replaces_id` vem da coluna gravada no banco.
+            let replaces_id = self.id_notificacao(chave).unwrap_or(0);
+            let params = Self::params_notificacao(
+                &self.conn,
+                evento,
+                evento.severidade,
+                replaces_id,
+                atualizacao.contagem,
+            );
+            self.notificar_e_registrar(params, chave).await;
+        }
+
+        if let Some(texto) = &acoes.resposta_falada {
+            // Req 6.3/13.4: o gate CFGTIPO já decidiu que a fala é permitida; a fila de TTS
+            // (Task 6.12) é quem aplica a habilitação global de voz ao consumir o texto.
+            self.efeitos.fala.falar(texto);
+        }
+
+        if let Some(recuperacao) = &acoes.recuperacao {
+            let params = Self::params_recuperacao(&self.conn, recuperacao);
+            if let Err(erro) = notificar_em_tarefa(self.efeitos.notificacao.clone(), params).await {
+                error!(erro = ?erro, "falha ao emitir notificação de recuperação; Alerta já resolvido");
+            }
+        }
+    }
+
+    /// Chama o sink pela ponte segura e, se receber um id de notificação, o grava no Alerta para
+    /// usar como `replaces_id`/fechamento depois. Um id 0 (sem notificação) não é gravado.
+    async fn notificar_e_registrar(&mut self, params: NotificacaoParams, chave: &(i64, String)) {
+        match notificar_em_tarefa(self.efeitos.notificacao.clone(), params).await {
+            Ok(id) => {
+                if id == 0 {
+                    return;
+                }
+                if let Some(alerta) = self.alertas_abertos.get(chave) {
+                    if let Err(erro) = registrar_notificacao(&self.conn, alerta.alerta_id, id) {
+                        error!(
+                            alerta_id = alerta.alerta_id,
+                            erro = ?erro,
+                            "falha ao guardar id da notificação no Alerta"
+                        );
+                    }
+                }
+            }
+            Err(erro) => error!(
+                erro = ?erro,
+                "falha ao emitir notificação visual; Evento/Alerta já persistidos, seguindo o motor"
+            ),
+        }
+    }
+
+    /// Id da notificação atualmente em tela para o episódio, lido da coluna persistida.
+    fn id_notificacao(&self, chave: &(i64, String)) -> Option<u32> {
+        let alerta = self.alertas_abertos.get(chave)?;
+        self.conn
+            .query_row(
+                "SELECT notificacao_dbus_id FROM alertas WHERE id = ?1 AND resolvido_em IS NULL",
+                [alerta.alerta_id],
+                |linha| linha.get::<_, Option<u32>>(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    /// Rótulo do design seção 7 para o `summary` (com acento, como nos exemplos do contrato).
+    fn rotulo_severidade(severidade: Severidade) -> &'static str {
+        match severidade {
+            Severidade::Informativo => "Informativo",
+            Severidade::Relevante => "Relevante",
+            Severidade::Critico => "Crítico",
+        }
+    }
+
+    /// Parâmetros do `Notify` para manifestação/atualização de contagem (design seção 7).
+    fn params_notificacao(
+        conn: &Connection,
+        evento: &Evento,
+        severidade: Severidade,
+        replaces_id: u32,
+        contagem: u32,
+    ) -> NotificacaoParams {
+        let critico = severidade == Severidade::Critico;
+        let coletor = evento.coletor_tipo.as_deref().unwrap_or("desconhecido");
+        let servico = nome_servico(conn, evento.servico_id);
+        let mut corpo = format!("{} — via Coletor {}", Self::motivo_evento(evento), coletor);
+        if contagem > 1 {
+            corpo.push_str(&format!(" ({contagem}ª ocorrência)"));
+        }
+
+        NotificacaoParams {
+            app_name: "Ciclops",
+            replaces_id,
+            app_icon: if critico { ICONE_CRITICO } else { ICONE_RELEVANTE },
+            summary: format!("{}: {}", Self::rotulo_severidade(severidade), servico),
+            body: corpo,
+            actions: Vec::new(),
+            urgency: if critico { 2 } else { 1 },
+            expire_timeout_ms: if critico { 0 } else { -1 },
+        }
+    }
+
+    /// Parâmetros do Alerta de recuperação (nó `ALERTAR` da seção 5.3).
+    fn params_recuperacao(conn: &Connection, recuperacao: &Recuperacao) -> NotificacaoParams {
+        NotificacaoParams {
+            app_name: "Ciclops",
+            replaces_id: 0,
+            app_icon: ICONE_RELEVANTE,
+            summary: format!(
+                "{}: {}",
+                recuperacao.titulo,
+                nome_servico(conn, recuperacao.servico_id)
+            ),
+            body: recuperacao.corpo.clone(),
+            actions: Vec::new(),
+            urgency: 1,
+            expire_timeout_ms: -1,
+        }
+    }
+
+    /// Extrai o motivo do desfecho bruto gravado pelo `registrar_evento` para o `body` da
+    /// notificação (Req 8.1). Nunca inventa texto: usa o que o Coletor reportou.
+    fn motivo_evento(evento: &Evento) -> String {
+        match serde_json::from_str::<Result<EstadoColetado, ErroColeta>>(&evento.dados_brutos_json) {
+            Ok(Ok(EstadoColetado::ComProblema { motivo }))
+            | Ok(Ok(EstadoColetado::Indisponivel { motivo })) => motivo,
+            Ok(Ok(EstadoColetado::Operacional { detalhe })) => {
+                detalhe.unwrap_or_else(|| "coleta operacional".to_string())
+            }
+            Ok(Err(erro)) => match erro {
+                ErroColeta::TempoEsgotado => "tempo esgotado ao verificar".to_string(),
+                ErroColeta::ColetorIndisponivel(detalhe) => {
+                    format!("coletor indisponível: {detalhe}")
+                }
+                ErroColeta::ErroVerificacao(detalhe) => format!("erro de verificação: {detalhe}"),
+                ErroColeta::AlvoIncompativel => "alvo incompatível com o coletor".to_string(),
+            },
+            Err(_) => evento.tipo_evento.clone(),
+        }
     }
 
     pub fn alertas_abertos(&self) -> &AlertasAbertos {
@@ -331,5 +679,19 @@ impl MotorEventos {
 
     pub fn estado_servicos(&self) -> &EstadoServicos {
         &self.estado_servicos
+    }
+}
+
+/// Nome do Serviço_Monitorado para o `summary` (Req 8.1). Eventos sem serviço usam "origem".
+fn nome_servico(conn: &Connection, servico_id: Option<i64>) -> String {
+    match servico_id {
+        Some(id) => conn
+            .query_row(
+                "SELECT nome FROM servicos_monitorados WHERE id = ?1",
+                [id],
+                |linha| linha.get::<_, String>(0),
+            )
+            .unwrap_or_else(|_| id.to_string()),
+        None => "origem".to_string(),
     }
 }
