@@ -86,10 +86,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Canal único de ResultadoColeta criado; Motor_Eventos consumindo"
         );
 
-        // 4. Serviço D-Bus próprio org.ciclops.Core (design seção 8.3, Requisito 9.1)
-        // Expõe AbrirEntradaComando(); nesta fase apenas loga a chamada (spawn real em 4.8).
-        let _conexao_dbus = zbus::connection::Builder::session()
-            .map_err(|e| format!("falha ao criar builder da conexão D-Bus de sessão: {e}"))?
+        // 4. Serviço D-Bus próprio org.ciclops.Core (design seção 8.3, Requisito 9.1/9.4)
+        // Expõe AbrirEntradaComando(), que faz spawn do ciclops-quickbar.
+        let _conexao_dbus = zbus::connection::Builder::session()            .map_err(|e| format!("falha ao criar builder da conexão D-Bus de sessão: {e}"))?
             .name("org.ciclops.Core")
             .map_err(|e| format!("falha ao requisitar nome D-Bus org.ciclops.Core: {e}"))?
             .serve_at(
