@@ -24,6 +24,20 @@
 //! - `CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=<n>` — intervalo entre amostras (padrão 30).
 //!
 //! Exemplo: `CICLOPS_TESTE_RSS_SEGUNDOS=60 CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=10 cargo test -p ciclops-core --test desempenho_repouso`.
+//!
+//! # Como executar a medição completa (opt-in)
+//!
+//! A medição de 10 minutos é marcada com `#[ignore]` para não bloquear `cargo test --workspace`.
+//! Isso **não altera** a janela nem o intervalo: o padrão continua sendo 600 s / 30 s e as
+//! asserções/tetos seguem intactos. O `#[ignore]` apenas remove o teste da suíte padrão.
+//! Execute a suíte de desempenho explicitamente (tarefa 7.8) com **um** destes comandos:
+//!
+//! - `scripts/suite_desempenho.sh` — descobre e roda todos os alvos `desempenho_*.rs`,
+//!   incluindo os ignorados, com os valores padrão (ou os overrides definidos no ambiente);
+//! - `cargo test -p ciclops-core --test desempenho_repouso -- --ignored --nocapture` —
+//!   apenas este alvo.
+//!
+//! Para um smoke-test rápido, encurte via as variáveis acima; os padrões não mudam.
 
 use ciclops_core::ipc::servidor::caminho_socket_em;
 use ciclops_medicao_proc::ler_rss_kib;
@@ -215,6 +229,7 @@ fn aguardar_prontidao(nucleo: &mut NucleoMedido) {
 }
 
 #[test]
+#[ignore = "mede 10 minutos de RSS real (Requisito 14.1/P16); rode com scripts/suite_desempenho.sh ou cargo test -p ciclops-core --test desempenho_repouso -- --ignored"]
 fn rss_em_repouso_sem_voz_nao_excede_25_mib_por_10_minutos() {
     let (janela, intervalo) = configuracao();
     let intervalo_segundos = intervalo.as_secs();

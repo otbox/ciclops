@@ -15,6 +15,20 @@ Um Motor_Eventos classifica cada fato observado e uma Política_Atenção decide
 
 O núcleo (coletores, motor de eventos, política de atenção, IPC) é escrito em Rust para minimizar RAM e CPU em segundo plano. As superfícies pesadas (STT, barra de comando, console) são processos separados que nascem sob demanda e morrem quando não usados, para não pesar no orçamento do núcleo sempre ativo.
 
+### Suíte de desempenho
+
+Os testes de desempenho ficam em `crates/core/tests/desempenho_*.rs`. A medição de RSS em repouso leva 10 minutos contínuos (teto 25 MiB, Requisito 14.1), por isso é `#[ignore]` e não roda no `cargo test --workspace` padrão. Execute-a explicitamente com:
+
+```sh
+scripts/suite_desempenho.sh
+```
+
+O script descobre todos os alvos `desempenho_*.rs`, roda inclusive os ignorados (com valores de janela/teto originais) e imprime as amostras medidas. Para um smoke-test rápido, encurte a janela sem alterar os padrões:
+
+```sh
+CICLOPS_TESTE_RSS_SEGUNDOS=30 CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=10 scripts/suite_desempenho.sh
+```
+
 ## Voz por wake word
 
 O núcleo escuta continuamente, só localmente, por uma palavra-chave configurável. Ao detectá-la, abre uma janela de escuta, carrega o STT sob demanda para transcrever o comando, trata o texto no mesmo pipeline de consulta por texto, e descarrega o STT depois de um tempo de ociosidade — sem manter o motor de transcrição pesado residente fora de uso.
