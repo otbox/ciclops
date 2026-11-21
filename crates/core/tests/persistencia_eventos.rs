@@ -117,8 +117,8 @@ async fn todo_evento_classificado_e_registrado_em_eventos() {
     assert_eq!(contar(&conn, "eventos"), 4);
     assert_eq!(
         contar(&conn, "alertas"),
-        0,
-        "esta tarefa grava somente em eventos; nenhuma linha em alertas pode existir"
+        2,
+        "a Política_Atenção abre um Alerta por episódio Relevante; as recuperações só os resolvem"
     );
 
     let esperados = [
@@ -173,9 +173,11 @@ async fn todo_evento_classificado_e_registrado_em_eventos() {
             !ocorrido_em.is_empty(),
             "ocorrido_em deve ser RFC 3339 preenchido"
         );
+        // A falha de coleta (0) e a queda (2) abriram episódios; as recuperações não abrem.
+        let gerou_alerta_esperado = if indice == 0 || indice == 2 { 1 } else { 0 };
         assert_eq!(
-            *gerou_alerta, 0,
-            "gerou_alerta só é marcado pela tarefa 3.6"
+            *gerou_alerta, gerou_alerta_esperado,
+            "gerou_alerta é marcado na mesma transação que cria o Alerta (Task 3.19)"
         );
 
         // A severidade gravada tem de ser a mesma que está no banco para o tipo (Req 6.6).
@@ -231,8 +233,9 @@ async fn evento_informativo_e_registrado_sem_gerar_alerta() {
     );
 }
 
-/// Processador que representa o ponto de decisão de Alerta/notificação das tarefas seguintes:
-/// no instante em que é chamado, o Evento correspondente já tem de estar em `eventos`.
+/// Processador observador: no instante em que é chamado, o Evento já está em `eventos` e a
+/// decisão de Alerta já foi persistida pelo Motor_Eventos (a ordem do design seção 5.2 é
+/// classificar → logar → persistir o Alerta → entregar efeitos → observar).
 struct ProcessadorObservaLog {
     conn: Connection,
     observacoes: mpsc::UnboundedSender<(bool, i64)>,
@@ -292,7 +295,10 @@ async fn evento_e_registrado_antes_de_qualquer_decisao_de_alerta() {
         ja_registrado,
         "o Evento já deve estar em eventos quando a decisão de Alerta/notificação começa"
     );
-    assert_eq!(alertas, 0, "nenhuma linha em alertas nesta tarefa");
+    assert_eq!(
+        alertas, 1,
+        "o Alerta já foi persistido antes deste ponto de extensão (log → persistir → efeitos)"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
