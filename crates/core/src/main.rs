@@ -95,6 +95,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Canal único de ResultadoColeta criado; Motor_Eventos consumindo"
         );
 
+        // 3.1 Fila de Resposta_Falada (design seção 6.5): uma única tarefa de vida longa
+        // consome o canal e serializa as falas via espeak-ng. A alça `fila_fala` é a seam
+        // que a Política_Atenção e o handler `falar_resposta` usarão — nenhum deles faz
+        // `spawn` diretamente (Requisito 6.3, Achado 7 do design).
+        let (fila_fala, tarefa_fala) = ciclops_core::voz::iniciar_fala();
+        info!("Fila de Resposta_Falada iniciada (consumidor único, espeak-ng -v pt-br --stdin)");
+
         // 4. Serviço D-Bus próprio org.ciclops.Core (design seção 8.3, Requisito 9.1/9.4)
         // Expõe AbrirEntradaComando(), que faz spawn do ciclops-quickbar.
         let _conexao_dbus = zbus::connection::Builder::session()            .map_err(|e| format!("falha ao criar builder da conexão D-Bus de sessão: {e}"))?
@@ -165,12 +172,17 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // Descarta o remetente raiz e deixa o motor drenar o que restou no canal.
         drop(remetente_raiz);
+        // Fecha o canal de fala: a tarefa drena o que restou e termina sozinha.
+        drop(fila_fala);
         drop(_conexao_dbus);
         tarefa_ipc.abort();
         tarefa_retencao.abort();
         let _ = std::fs::remove_file(&caminho_socket);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
+        }
+        if let Err(erro) = tarefa_fala.await {
+            error!(erro = ?erro, "tarefa da fila de Resposta_Falada terminou com erro");
         }
 
         // Encerra o ícone do Modo_Bordo antes de sair.
