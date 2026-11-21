@@ -167,6 +167,7 @@ fn id_de_mensagem(mensagem: &Mensagem) -> &str {
 }
 
 /// Estrutura que encapsula uma conexão e pode ser usada como "handler" pelo servidor.
+#[derive(Clone)]
 pub struct Consultas {
     conn: Arc<Mutex<Connection>>,
 }

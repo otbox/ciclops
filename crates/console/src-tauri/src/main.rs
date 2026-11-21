@@ -16,8 +16,9 @@
 //! processo mesmo que algum handler de fechamento tente apenas esconder a
 //! janela — o que não acontece aqui.
 
+use std::io::{BufRead, BufReader as LeitorSincrono, Write};
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ciclops_ipc_proto::{caminho_socket, Mensagem};
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -80,6 +81,42 @@ async fn desabilitar_integracao(tipo_verificacao: String) -> Result<Mensagem, St
     .await
 }
 
+/// Envia as amostras Base64 (PCM16 16 kHz mono, 3–5 gravações) ao Núcleo pelo
+/// socket NDJSON e espera a confirmação `palavra_chave_treinada` (tarefa 6.3).
+/// Qualquer `erro` do Núcleo é devolvido ao frontend com o motivo recebido.
+#[tauri::command]
+fn treinar_palavra_chave(amostras: Vec<String>) -> Result<(), String> {
+    let id = format!(
+        "treino-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    );
+    let pedido = Mensagem::TreinarPalavraChave { id: id.clone(), amostras };
+    let linha = serde_json::to_string(&pedido).map_err(|e| e.to_string())?;
+
+    let mut fluxo = UnixStream::connect(caminho_socket())
+        .map_err(|erro| format!("não foi possível conectar ao Núcleo: {erro}"))?;
+    fluxo
+        .write_all(format!("{linha}\n").as_bytes())
+        .map_err(|erro| format!("falha ao enviar o pedido: {erro}"))?;
+    fluxo.flush().ok();
+
+    let mut resposta = String::new();
+    LeitorSincrono::new(fluxo)
+        .read_line(&mut resposta)
+        .map_err(|erro| format!("falha ao ler a resposta: {erro}"))?;
+    let mensagem: Mensagem = serde_json::from_str(resposta.trim())
+        .map_err(|erro| format!("resposta inválida do Núcleo: {erro}"))?;
+
+    match mensagem {
+        Mensagem::PalavraChaveTreinada { .. } => Ok(()),
+        Mensagem::Erro { mensagem, .. } => Err(mensagem),
+        outra => Err(format!("resposta inesperada do Núcleo: {outra:?}")),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -100,6 +137,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            treinar_palavra_chave,
             listar_permissoes,
             desabilitar_integracao
         ])
@@ -169,5 +207,11 @@ mod testes {
     #[test]
     fn frontend_minimo_esta_embutido() {
         assert!(FRONTEND.contains("Ciclops — Console Pessoal"));
+    }
+
+    #[test]
+    fn frontend_oferece_tela_de_treino_da_palavra_chave() {
+        assert!(FRONTEND.contains("Treino da Palavra_Chave"));
+        assert!(FRONTEND.contains("treinar_palavra_chave"));
     }
 }
