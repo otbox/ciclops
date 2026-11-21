@@ -22,6 +22,8 @@ use crate::ipc::consultas::Consultas;
 use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
 use crate::ipc::historico::listar_historico;
 use crate::ipc::permissoes::{desabilitar_integracao, listar_permissoes};
+use crate::ipc::treino_palavra_chave::TreinoPalavraChave;
+use crate::voz::wakeword::MotorWakeWord;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -30,7 +32,7 @@ use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream as UnixStreamSincrono;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
@@ -68,7 +70,9 @@ pub trait ProcessadorMensagens: Send + Sync {
 /// (gate em `RegistroColetores::despachar`). O pedido de histórico
 /// (`listar_historico` — tarefa 5.2) é encaminhado ao handler em `ipc::historico`,
 /// que **apenas lê** `eventos`/`alertas` e devolve a contagem atual do Alerta
-/// agrupador. As demais mensagens apenas
+/// agrupador. O pedido de treino da Palavra_Chave (`treinar_palavra_chave` — tarefa
+/// 6.3) é encaminhado ao handler em `ipc::treino_palavra_chave`, que valida as
+/// amostras Base64, treina o modelo e persiste o blob fora do SQLite. As demais mensagens apenas
 /// geram um `debug!` e não produzem resposta.
 pub struct ProcessadorDominio {
     consultas: Consultas,
@@ -77,6 +81,7 @@ pub struct ProcessadorDominio {
     voz_habilitada: bool,
     falas: ColetorEfeitosFalso,
     permissoes: RegistroColetores,
+    treino: TreinoPalavraChave,
 }
 
 impl ProcessadorDominio {
@@ -113,7 +118,33 @@ impl ProcessadorDominio {
             // A Tela de Permissões (5.11) lê as permissões declaradas pelos Coletores
             // registrados — o mesmo catálogo de tipos que a lista exibe.
             permissoes: RegistroColetores::new(),
+            // O treino da Palavra_Chave (6.3) começa sem motor compartilhado; o
+            // bootstrap real injeta o motor em execução por `com_treino`.
+            treino: TreinoPalavraChave::new(),
         }
+    }
+
+    /// Cria o processador com um handler de treino explícito (permite recarregar
+    /// o motor de wake word em execução após o treino). As demais Preferências
+    /// (voz, Permissões) recebem os mesmos valores padrão de `new`.
+    pub fn com_treino(consultas: Consultas, treino: TreinoPalavraChave) -> Self {
+        let config_voz = ConfigVoz::new(consultas.conexao());
+        Self {
+            consultas,
+            config_voz,
+            modo: ModoOperacaoMemoria::new(),
+            voz_habilitada: true,
+            falas: ColetorEfeitosFalso::new(),
+            permissoes: RegistroColetores::new(),
+            treino,
+        }
+    }
+
+    /// Cria o processador ligando um motor de wake word compartilhado: depois do
+    /// treino, o detector em execução recarrega o modelo recém-gravado.
+    pub fn com_motor(consultas: Consultas, motor: Arc<Mutex<MotorWakeWord>>) -> Self {
+        let treino = TreinoPalavraChave::com_motor(motor);
+        Self::com_treino(consultas, treino)
     }
 }
 
@@ -165,13 +196,21 @@ impl ProcessadorMensagens for ProcessadorDominio {
                 let conn = conn.lock().unwrap();
                 vec![desabilitar_integracao(&conn, id, tipo_verificacao)]
             }
-            // Histórico (5.2): o Registro_Eventos é lido (nunca escrito) e a
-            // contagem do Alerta agrupador sai do próprio banco, no `JOIN` entre
-            // `eventos` e `alertas` (design seção 5.2, caminho 2).
             Mensagem::ListarHistorico { id } => {
                 let conn = self.consultas.conexao();
                 let conn = conn.lock().unwrap();
                 vec![listar_historico(&conn, id)]
+            }
+            // Treino da Palavra_Chave (6.3): o handler valida as amostras Base64,
+            // treina o modelo e persiste o blob fora do SQLite. O trabalho é
+            // CPU-bound: roda em `spawn_blocking`, fora do caminho crítico do
+            // runtime tokio (e do consumidor do motor).
+            Mensagem::TreinarPalavraChave { .. } => {
+                let treino = self.treino.clone();
+                let pedido = mensagem.clone();
+                tokio::task::spawn_blocking(move || treino.processar(&pedido))
+                    .await
+                    .unwrap_or_default()
             }
             _ => {
                 debug!(

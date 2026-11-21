@@ -12,6 +12,10 @@
       .toggle-voz { margin-top: 1rem; display: flex; align-items: center; gap: 0.5rem; justify-content: center; }
       .navegacao { margin-top: 1rem; display: flex; align-items: center; gap: 0.5rem; justify-content: center; }
       .navegacao a { color: #9fb0c3; text-decoration: underline; }
+      section { margin-top: 1.5rem; padding: 1rem; border: 1px solid #2a3646; border-radius: 8px; }
+      button { padding: 0.5rem 1rem; background: #2f6feb; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+      button:disabled { opacity: 0.6; cursor: progress; }
+      #estado { min-height: 1.2rem; color: #9fb0c3; font-size: 0.9rem; }
     </style>
   </head>
   <body>
@@ -26,6 +30,63 @@
         <a href="historico.html">Histórico</a>
         <a href="permissoes.html">Permissões</a>
       </div>
+
+      <section id="treino">
+        <h2>Treino da Palavra_Chave</h2>
+        <p>
+          Gravações curtas (3 a 5) são enviadas em Base64 ao Núcleo pelo socket NDJSON;
+          o modelo binário é persistido fora do SQLite.
+        </p>
+        <button id="treinar" type="button">Treinar com amostras sintéticas</button>
+        <p id="estado" role="status"></p>
+      </section>
     </div>
+
+    <script>
+      // Amostra determinística de 1,2 s: PCM16 16 kHz mono com envelope suave.
+      // Substitua por áudio gravado do microfone em uma interface completa; o
+      // contrato do IPC é exatamente este: Base64 de PCM16 16 kHz mono.
+      function amostraSintetica(frequencia, fase) {
+        const taxa = 16000;
+        const duracao = 1.2;
+        const total = Math.floor(taxa * duracao);
+        const bytes = new Uint8Array(total * 2);
+        for (let i = 0; i < total; i++) {
+          const t = i / taxa;
+          const entrada = Math.min(1, t / 0.05);
+          const saida = Math.min(1, (duracao - t) / 0.05);
+          const envoltoria = Math.max(0, Math.min(entrada, saida));
+          const valor = Math.sin(2 * Math.PI * frequencia * t + fase) * 9000 * envoltoria;
+          const amostra = Math.max(-32768, Math.min(32767, Math.round(valor)));
+          bytes[2 * i] = amostra & 0xff;
+          bytes[2 * i + 1] = (amostra >> 8) & 0xff;
+        }
+        let binario = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binario += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        return btoa(binario);
+      }
+
+      const botao = document.getElementById('treinar');
+      const estado = document.getElementById('estado');
+      botao.addEventListener('click', async () => {
+        botao.disabled = true;
+        estado.textContent = 'Treinando…';
+        const amostras = [
+          amostraSintetica(320, 0),
+          amostraSintetica(322, 0.4),
+          amostraSintetica(318, 0.8),
+        ];
+        try {
+          await window.__TAURI__.invoke('treinar_palavra_chave', { amostras });
+          estado.textContent = 'Palavra_Chave treinada com sucesso.';
+        } catch (erro) {
+          estado.textContent = 'Falha no treino: ' + erro;
+        } finally {
+          botao.disabled = false;
+        }
+      });
+    </script>
   </body>
 </html>

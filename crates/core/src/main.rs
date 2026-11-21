@@ -6,6 +6,7 @@ use ciclops_core::ipc::consultas::Consultas;
 use ciclops_core::ipc::servidor::{
     caminho_socket, ProcessadorDominio, ProcessadorMensagens, ServidorIpc,
 };
+use ciclops_core::ipc::treino_palavra_chave::TreinoPalavraChave;
 use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
 use chrono::Utc;
@@ -66,12 +67,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         // 1.2 Wake word (design seção 4): o motor vive no Núcleo e carrega o blob
         // `~/.local/share/ciclops/wakeword.model` automaticamente no bootstrap,
         // quando o Usuário já treinou a Palavra_Chave. Sem processo extra, sem FFI.
-        let _motor_wakeword = ciclops_core::voz::wakeword::MotorWakeWord::novo()?;
-        info!(
-            modelo_carregado = _motor_wakeword.modelo_carregado(),
-            caminho = %_motor_wakeword.caminho_modelo().display(),
-            "Motor de wake word inicializado (modelo carregado automaticamente quando presente)"
-        );
+        let motor_wakeword = Arc::new(Mutex::new(
+            ciclops_core::voz::wakeword::MotorWakeWord::novo()?,
+        ));
+        {
+            let guard = motor_wakeword.lock().unwrap();
+            info!(
+                modelo_carregado = guard.modelo_carregado(),
+                caminho = %guard.caminho_modelo().display(),
+                "Motor de wake word inicializado (modelo carregado automaticamente quando presente)"
+            );
+        }
 
         // 2. Capacidade 1: Verificação honesta do ambiente ao iniciar (Requisito 1)
         let servicos = {
@@ -147,8 +153,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         // e pelo Console (Task 4.13).
         let caminho = caminho_socket();
         let servidor_ipc = ServidorIpc::bind(&caminho)?;
-        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::new(
+        // O treino da Palavra_Chave (6.3) usa o mesmo motor de wake word do
+        // bootstrap: depois de treinar, o detector em execução recarrega o modelo
+        // recém-gravado, sem reiniciar o Núcleo.
+        let treino = TreinoPalavraChave::com_motor(motor_wakeword.clone());
+        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::com_treino(
             Consultas::new(conn_arc.clone()),
+            treino,
         ));
         let tarefa_ipc = tokio::spawn(servidor_ipc.aceitar_conexoes(processador));
         info!(
