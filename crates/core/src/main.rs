@@ -5,6 +5,7 @@ use ciclops_core::ipc::servidor::{
 };
 use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
+use chrono::Utc;
 use rusqlite::Connection;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
@@ -113,6 +114,32 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Servidor do socket Unix do IPC iniciado"
         );
 
+        // 6. Job diário de compactação do Registro_Eventos (design seção 26.2,
+        // Requisito 18). Conexão própria: a tarefa só escreve em `eventos`/`alertas`
+        // via SQLite, nunca chama `processar_evento` nem altera Política_Atenção,
+        // EstadoServicos ou AlertasAbertos (Requisito 16). A chave de retenção é
+        // relida a cada disparo, então mudá-la não exige reinício.
+        let conn_retencao = persistencia::abrir_conexao(Some(&caminho_banco))?;
+        let tarefa_retencao = tokio::spawn(async move {
+            let mut intervalo =
+                tokio::time::interval(std::time::Duration::from_secs(24 * 60 * 60));
+            intervalo.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                intervalo.tick().await;
+                let dias = persistencia::retencao::carregar_retencao_dias(&conn_retencao);
+                match persistencia::retencao::compactar(&conn_retencao, Utc::now(), dias) {
+                    Ok(contagem) => info!(
+                        eventos_removidos = contagem.eventos_removidos,
+                        alertas_removidos = contagem.alertas_removidos,
+                        dias,
+                        "Compactação diária do Registro_Eventos executada"
+                    ),
+                    Err(erro) => error!(erro = ?erro, "Falha na compactação do Registro_Eventos"),
+                }
+            }
+        });
+        info!("Job diário de compactação do Registro_Eventos iniciado");
+
         // Aguarda sinal de encerramento (Ctrl+C ou SIGTERM)
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -127,6 +154,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         drop(remetente_raiz);
         drop(_conexao_dbus);
         tarefa_ipc.abort();
+        tarefa_retencao.abort();
         let _ = std::fs::remove_file(&caminho_socket);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
