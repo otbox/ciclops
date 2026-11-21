@@ -7,11 +7,13 @@ use tracing::info;
 
 pub const SQL_MIGRATION_0001: &str = include_str!("../../migrations/0001_inicial.sql");
 pub const SQL_MIGRATION_0002: &str = include_str!("../../migrations/0002_seed.sql");
+pub const SQL_MIGRATION_0003: &str = include_str!("../../migrations/0003_retencao.sql");
 
 pub fn obter_migracoes() -> Migrations<'static> {
     Migrations::new(vec![
         M::up(SQL_MIGRATION_0001),
         M::up(SQL_MIGRATION_0002),
+        M::up(SQL_MIGRATION_0003),
     ])
 }
 

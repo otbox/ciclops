@@ -19,7 +19,7 @@ use tracing::info;
 /// Chave da janela de retenção em `configuracoes` (design seção 26.2).
 pub const CHAVE_RETENCAO_EVENTOS_DIAS: &str = "retencao_eventos_dias";
 
-/// Valor padrão da janela de retenção, semeado na migração 0002.
+/// Valor padrão da janela de retenção, semeado na migração 0003.
 pub const RETENCAO_EVENTOS_DIAS_PADRAO: u32 = 90;
 
 /// Resultado de uma execução da compactação.
@@ -117,7 +117,7 @@ mod tests {
     fn carregar_retencao_dias_le_chave_a_cada_execucao() {
         let conn = crate::persistencia::abrir_conexao_memoria().unwrap();
 
-        // A migração 0002 semeia o padrão.
+        // A migração 0003 semeia o padrão.
         assert_eq!(carregar_retencao_dias(&conn), RETENCAO_EVENTOS_DIAS_PADRAO);
 
         // Uma alteração em runtime é vista na próxima leitura, sem reinício.

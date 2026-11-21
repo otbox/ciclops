@@ -16,7 +16,3 @@ INSERT INTO integracoes_habilitadas (tipo_verificacao, habilitado) VALUES
 ('http', 1),
 ('porta_rede', 1),
 ('arquivo_log', 1);
-
--- Janela de retenção do Registro_Eventos: 90 dias por padrão, alterável em runtime
--- sem reiniciar o Núcleo (Requisito 18.1, design seção 26.2).
-INSERT INTO configuracoes (chave, valor_json) VALUES ('retencao_eventos_dias', '90');
