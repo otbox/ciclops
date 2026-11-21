@@ -10,7 +10,9 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
+use crate::coletores::registro::RegistroColetores;
 use crate::ipc::consultas::Consultas;
+use crate::ipc::permissoes::{desabilitar_integracao, listar_permissoes};
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -82,17 +84,24 @@ impl ProcessadorMensagens for ProcessadorPadrao {
 ///
 /// Encaminha `consultar_estado_estrutural` ao handler da tarefa 4.3, que **apenas lê**
 /// `servicos_monitorados`/`estado_servico` (nunca toca em `eventos`/`alertas`, cujo
-/// único escritor é o `Motor_Eventos`). As demais mensagens mantêm o comportamento de
-/// log do [`ProcessadorPadrao`].
+/// único escritor é o `Motor_Eventos`). Os pedidos de Permissões
+/// (`listar_permissoes`, `desabilitar_integracao` — tarefa 5.11) são encaminhados ao
+/// handler em `ipc::permissoes`: a lista reflete `integracoes_habilitadas` (leitura)
+/// e a desabilitação escreve `habilitado = 0` nela, com efeito na próxima despacho
+/// (gate em `RegistroColetores::despachar`).
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    permissoes: RegistroColetores,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
     /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
     pub fn new(consultas: Consultas) -> Self {
-        Self { consultas }
+        Self {
+            consultas,
+            permissoes: RegistroColetores::new(),
+        }
     }
 }
 
@@ -101,6 +110,19 @@ impl ProcessadorMensagens for ProcessadorDominio {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
         match &mensagem {
             Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+            Mensagem::ListarPermissoes { id, .. } => {
+                let conn = self.consultas.conexao();
+                let conn = conn.lock().unwrap();
+                vec![listar_permissoes(&conn, id, &self.permissoes)]
+            }
+            Mensagem::DesabilitarIntegracao {
+                id,
+                tipo_verificacao,
+            } => {
+                let conn = self.consultas.conexao();
+                let conn = conn.lock().unwrap();
+                vec![desabilitar_integracao(&conn, id, tipo_verificacao)]
+            }
             _ => {
                 debug!(
                     ?mensagem,

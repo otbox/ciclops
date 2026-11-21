@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ciclops — Permissões</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 2rem;
+        background: #11151c;
+        color: #e6edf3;
+      }
+      h1 {
+        font-size: 1.5rem;
+        font-weight: 600;
+      }
+      p.intro {
+        max-width: 64ch;
+        color: #9fb0c3;
+      }
+      main {
+        max-width: 64ch;
+      }
+      .integracao {
+        border: 1px solid #2a3342;
+        border-radius: 10px;
+        background: #171d28;
+        padding: 1rem;
+        margin-top: 1rem;
+      }
+      .integracao h2 {
+        margin: 0 0 0.5rem;
+        font-size: 1.05rem;
+      }
+      .integracao ul {
+        margin: 0 0 0.75rem;
+        padding-left: 1.25rem;
+        color: #9fb0c3;
+      }
+      .integracao button {
+        border: 1px solid #4a5363;
+        background: #1d2533;
+        color: #e6edf3;
+        border-radius: 6px;
+        padding: 0.4rem 0.8rem;
+        cursor: pointer;
+      }
+      .integracao button:hover {
+        border-color: #9fb0c3;
+      }
+      .nota {
+        color: #9fb0c3;
+        margin: 0.75rem 0;
+      }
+      .erro {
+        color: #f78c6b;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <h1>Permissões</h1>
+      <p class="intro">
+        Permissões exigidas por cada Coletor/Integração habilitada no Núcleo
+        (Requisitos 13.1 e 13.2). Desabilitar um tipo interrompe sua
+        execução; a mudança reflete na próxima verificação, sem reinício.
+      </p>
+      <main id="app">Carregando…</main>
+    </div>
+    <script>
+      (function () {
+        "use strict";
+
+        const app = document.getElementById("app");
+        const internals = window.__TAURI_INTERNALS__;
+
+        if (!internals) {
+          app.textContent =
+            "A API do Tauri não está disponível nesta janela; abra-a pelo Console.";
+          return;
+        }
+
+        function invocar(comando, args) {
+          return internals.invoke(comando, args);
+        }
+
+        function criarNo(pai, tipo, classes) {
+          const no = document.createElement(tipo);
+          if (classes) no.className = classes;
+          pai.appendChild(no);
+          return no;
+        }
+
+        function renderErro(mensagem) {
+          app.textContent = "";
+          criarNo(app, "p", "erro").textContent = mensagem;
+        }
+
+        function render(integracoes) {
+          app.textContent = "";
+          if (!integracoes || integracoes.length === 0) {
+            criarNo(app, "p").textContent = "Nenhuma integração habilitada.";
+            return;
+          }
+          for (const item of integracoes) {
+            const card = criarNo(app, "article", "integracao");
+            criarNo(card, "h2").textContent = item.tipo_verificacao;
+            const lista = criarNo(card, "ul");
+            for (const perm of item.permissoes || []) {
+              criarNo(lista, "li").textContent = perm;
+            }
+            const botao = criarNo(card, "button");
+            botao.textContent = "Desabilitar";
+            botao.addEventListener("click", () => {
+              desabilitar(item.tipo_verificacao);
+            });
+          }
+        }
+
+        async function atualizar() {
+          let resp;
+          try {
+            resp = await invocar("listar_permissoes");
+          } catch (erro) {
+            renderErro(erro && erro.message ? erro.message : String(erro));
+            return;
+          }
+          if (resp && resp.tipo === "erro") {
+            renderErro(resp.mensagem);
+            return;
+          }
+          render(resp && resp.integracoes);
+        }
+
+        async function desabilitar(tipoVerificacao) {
+          let resp;
+          try {
+            resp = await invocar("desabilitar_integracao", {
+              tipoVerificacao: tipoVerificacao,
+            });
+          } catch (erro) {
+            renderErro(erro && erro.message ? erro.message : String(erro));
+            return;
+          }
+          if (resp && resp.tipo === "erro") {
+            renderErro(resp.mensagem);
+            return;
+          }
+          await atualizar();
+          const nota = criarNo(app, "p", "nota");
+          nota.textContent = "Tipo desabilitado: " + tipoVerificacao;
+        }
+
+        atualizar();
+      })();
+    </script>
+  </body>
+</html>
