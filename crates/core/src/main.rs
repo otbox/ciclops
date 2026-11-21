@@ -32,10 +32,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Conexão dedicada do Modo_Bordo: só leitura, usada para recalcular a variante do
     // ícone (design seção 8.3).
     let conn_bandeja = persistencia::abrir_conexao(Some(&caminho_banco))?;
+    // Conexão dedicada do Modo_Operação (Task 3.22): a troca feita pelo menu da bandeja
+    // grava `configuracoes.modo_operacao` aqui, sem partilhar o lock das consultas de
+    // Estado_Ambiente nem o do Motor_Eventos. Pequeno timeout para conviver com a escrita
+    // concorrente de eventos em WAL; falha eventual é apenas logada por `definir`.
+    let conn_modo = persistencia::abrir_conexao(Some(&caminho_banco))?;
+    conn_modo.busy_timeout(std::time::Duration::from_millis(500))?;
     // Instância única do Modo_Operação do Kernel: lida do SQLite no bootstrap e
     // partilhada (por clones) com todos os consumidores — o Modo_Bordo abaixo e,
-    // no futuro, a política de manifestação da Task 3.6.
-    let modo_memoria = ciclops_core::atencao::ModoOperacaoMemoria::bootstrap(&conn);
+    // no futuro, a política de manifestação da Task 3.6. O clone da bandeja também
+    // partilha a conexão de persistência, então trocar o modo pelo menu sobrevive ao
+    // reinício (Task 3.22).
+    let modo_memoria = ciclops_core::atencao::ModoOperacaoMemoria::bootstrap(&conn)
+        .com_persistencia(Arc::new(Mutex::new(conn_modo)));
     let conn_arc = Arc::new(Mutex::new(conn));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
