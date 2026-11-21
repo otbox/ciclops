@@ -138,10 +138,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // 5. Socket Unix do IPC (design seção 8.1): uma tarefa aceita conexões de
         // quickbar/console e cada mensagem NDJSON é processada na tarefa da conexão.
-        // O ProcessadorDominio encaminha `consultar_estado_estrutural` ao handler da
-        // tarefa 4.3, usando a conexão partilhada. Esse handler apenas lê
-        // `servicos_monitorados`/`estado_servico`: o único escritor de
-        // `eventos`/`alertas` continua sendo o Motor_Eventos (design seção 5.1).
+        // `consultar_estado_estrutural` (tarefa 4.3) e os pedidos de Permissões
+        // (`listar_permissoes`, `desabilitar_integracao` — tarefa 5.11) ao handler
+        // em `ipc::permissoes`; ambos apenas leem `servicos_monitorados`/
+        // `estado_servico`/`integracoes_habilitadas` (o único escritor de
+        // `eventos`/`alertas` continua sendo o Motor_Eventos, design seção 5.1).
         // O caminho vem de `ciclops-ipc-proto` — a mesma regra usada pelo quickbar
         // e pelo Console (Task 4.13).
         let caminho = caminho_socket();

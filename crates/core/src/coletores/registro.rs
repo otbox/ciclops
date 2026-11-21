@@ -51,6 +51,14 @@ impl RegistroColetores {
         self.coletores.get(tipo).cloned()
     }
 
+    /// Tipos de verificação registrados (chaves do mapa, em ordem alfabética) —
+    /// usada pela Tela_Permissoes (Requisito 13.1).
+    pub fn tipos_registrados(&self) -> Vec<&'static str> {
+        let mut tipos: Vec<&'static str> = self.coletores.keys().copied().collect();
+        tipos.sort_unstable();
+        tipos
+    }
+
     pub fn integracao_habilitada(conn: &Connection, tipo_verificacao: &str) -> bool {
         let query = "SELECT habilitado FROM integracoes_habilitadas WHERE tipo_verificacao = ?";
         let res: Result<i64, _> = conn.query_row(query, [tipo_verificacao], |r| r.get(0));

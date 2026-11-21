@@ -1,6 +1,7 @@
 pub mod config_voz;
 pub mod consultas;
 pub mod falar_resposta;
+pub mod permissoes;
 pub mod servidor;
 
 // Reexporta os handlers de `falar_resposta` (4.10) no namespace do módulo `ipc`,

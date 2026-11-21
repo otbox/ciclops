@@ -17,15 +17,67 @@
 //! janela — o que não acontece aqui.
 
 use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
-use ciclops_ipc_proto::caminho_socket;
+use ciclops_ipc_proto::{caminho_socket, Mensagem};
 use tauri::{Manager, RunEvent, WindowEvent};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 /// Conexão NDJSON com o Núcleo, mantida viva enquanto a janela está aberta.
 /// O campo não é lido neste esqueleto: sua única função é manter o socket
 /// aberto (e derrubá-lo quando o processo sai).
 struct ConexaoNucleo {
     _fluxo: Option<UnixStream>,
+}
+
+/// Pedido NDJSON ao Núcleo sobre uma conexão dedicada (design seção 8.1):
+/// escreve a mensagem e devolve a primeira linha de resposta no protocolo do
+/// Núcleo. Conexão aberta por chamada — o `ConexaoNucleo` do app é um cliente
+/// residente, não o canal de pedidos.
+async fn roundtrip(mensagem: &Mensagem) -> Result<Mensagem, String> {
+    let stream = std::os::unix::net::UnixStream::connect(caminho_socket())
+        .map_err(|erro| format!("não foi possível conectar ao socket do Núcleo: {erro}"))?;
+    let stream = tokio::net::UnixStream::from_std(stream).map_err(|erro| erro.to_string())?;
+    let (leitura, mut escrita) = stream.into_split();
+
+    let mut linha = serde_json::to_string(mensagem)
+        .map_err(|erro| erro.to_string())?
+        .into_bytes();
+    linha.push(b'\n');
+    tokio::time::timeout(Duration::from_secs(5), escrita.write_all(&linha))
+        .await
+        .map_err(|_| "tempo esgotado ao enviar pedido ao Núcleo".to_string())?
+        .map_err(|erro| erro.to_string())?;
+
+    let mut leitor = BufReader::new(leitura);
+    let mut resposta = String::new();
+    tokio::time::timeout(Duration::from_secs(5), leitor.read_line(&mut resposta))
+        .await
+        .map_err(|_| "tempo esgotado ao aguardar resposta do Núcleo".to_string())?
+        .map_err(|erro| erro.to_string())?;
+    if resposta.is_empty() {
+        return Err("o Núcleo fechou a conexão sem responder".to_string());
+    }
+    serde_json::from_str(&resposta).map_err(|erro| format!("resposta inválida do Núcleo: {erro}"))
+}
+
+/// Comando — tela de Permissões: devolve, por Integração/Coletor habilitada,
+/// as permissões declaradas no Núcleo — a lista vem de `Coletor::permissoes()`
+/// no Núcleo, não de tabela no Console (Requisito 13.1).
+#[tauri::command]
+async fn listar_permissoes() -> Result<Mensagem, String> {
+    roundtrip(&Mensagem::ListarPermissoes { id: String::new() }).await
+}
+
+/// Comando — tela de Permissões: desabilita um tipo de verificação inteiro —
+/// afeta a próxima despacho, sem reinício do Núcleo (Requisito 13.2).
+#[tauri::command]
+async fn desabilitar_integracao(tipo_verificacao: String) -> Result<Mensagem, String> {
+    roundtrip(&Mensagem::DesabilitarIntegracao {
+        id: String::new(),
+        tipo_verificacao,
+    })
+    .await
 }
 
 fn main() {
@@ -47,6 +99,10 @@ fn main() {
             app.manage(ConexaoNucleo { _fluxo: conexao });
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![
+            listar_permissoes,
+            desabilitar_integracao
+        ])
         .build(tauri::generate_context!())
         .expect("erro ao construir o ciclops-console")
         // O Tauri já encerra o processo quando a última janela fecha; o handler
