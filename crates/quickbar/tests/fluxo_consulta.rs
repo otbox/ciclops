@@ -19,6 +19,7 @@ use ciclops_quickbar::fallback::RESPOSTA_NAO_ENTENDI;
 use ciclops_quickbar::fluxo_consulta::{
     responder_pergunta, ConexaoNucleo, OrigemResposta, RESPOSTA_FORA_DO_CATALOGO,
 };
+use ciclops_quickbar::janela::{EstadoJanela, Fase};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -429,4 +430,69 @@ async fn pergunta_fora_do_catalogo_e_redirecionada_sem_segunda_chamada() {
     assert_eq!(resposta.texto, RESPOSTA_FORA_DO_CATALOGO);
     assert_eq!(resposta.origem, OrigemResposta::ForaDoCatalogo);
     assert_eq!(provedor.requisicoes().len(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// Caminho de exibição na janela (Task 4.11). O fluxo real alimenta o estado da
+// janela exatamente como `main.rs` faz no eframe; a moldura em si depende de uma
+// superfície gráfica e não é automatizada aqui (comentado no relatório).
+// ---------------------------------------------------------------------------
+
+/// Executa o fluxo com o Núcleo real e entrega o resultado ao estado da janela,
+/// reproduzindo o caminho `fluxo -> RespostaFluxo -> EstadoJanela::exibir`.
+async fn exibir_resposta(pergunta: &str) -> EstadoJanela {
+    let nucleo = NucleoTeste::novo().await;
+    let mut conexao = nucleo.conectar();
+    let resposta = responder_pergunta(pergunta, &mut conexao, None::<&ClienteNlu>)
+        .await
+        .expect("fluxo deve concluir sem provedor de LLM");
+
+    let mut janela = EstadoJanela::nova();
+    janela.pergunta = pergunta.to_string();
+    assert_eq!(
+        janela.iniciar_envio().as_deref(),
+        Some(pergunta),
+        "o envio deve levar a janela a Aguardando"
+    );
+    assert_eq!(janela.fase, Fase::Aguardando);
+
+    janela.exibir(resposta);
+    janela
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn janela_exibe_resposta_de_servico_cadastrado_com_a_hora() {
+    let janela = exibir_resposta("estado do nginx").await;
+
+    assert_eq!(janela.fase, Fase::Resposta);
+    assert_eq!(
+        janela.texto_exibido(),
+        format!("nginx está operacional desde {ATUALIZADO_NGINX}")
+    );
+    assert!(
+        janela.texto_exibido().contains(ATUALIZADO_NGINX),
+        "a hora da última verificação deve aparecer na janela (Req. 3.3)"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn janela_exibe_nao_tenho_esse_dado_para_servico_inexistente() {
+    let janela = exibir_resposta("estado do postgres").await;
+
+    assert_eq!(janela.fase, Fase::Resposta);
+    assert_eq!(janela.texto_exibido(), "não tenho esse dado: postgres");
+    for estado in ["operacional", "com problema", "indisponível"] {
+        assert!(
+            !janela.texto_exibido().contains(estado),
+            "estado inventado exibido: {estado}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn janela_exibe_resposta_fixa_quando_nao_ha_entendimento() {
+    let janela = exibir_resposta("por que o nginx caiu ontem?").await;
+
+    assert_eq!(janela.fase, Fase::Resposta);
+    assert_eq!(janela.texto_exibido(), RESPOSTA_NAO_ENTENDI);
 }
