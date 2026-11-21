@@ -16,8 +16,18 @@
 //! - [`MotorWakeWord::novo`] carrega o modelo automaticamente, se existir, e expõe
 //!   [`MotorWakeWord::processar_quadro`], que consome os quadros PCM16 de
 //!   [`crate::voz::captura::QuadroAudio`] e devolve uma [`DeteccaoWakeWord`].
+//! - [`LoopDeteccao`] é o laço de detecção contínua (tarefa 6.4): enquanto a voz
+//!   está habilitada ele consome os quadros da captura e emite a detecção pela
+//!   costura com a Janela_Escuta, **sem nunca carregar nem executar o
+//!   `ciclops-sttd`** (Requisito 5.1).
 
 use crate::voz::captura::{CANAIS_MONO, QuadroAudio, TAXA_AMOSTRAGEM};
+use crate::voz::janela_escuta::EventoDeteccao;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use ciclops_rustpotter::{
     Endianness, Rustpotter, RustpotterConfig, SampleFormat, WakewordLoad, WakewordRef,
     WakewordRefBuildFromBuffers, WakewordSave,
@@ -300,6 +310,8 @@ pub struct MotorWakeWord {
     detector: Rustpotter,
     /// Amostras de sobra até completar um quadro do tamanho exigido pelo detector.
     pendentes: Vec<i16>,
+    /// Quantos quadros nativos do motor (30 ms) foram entregues ao detector.
+    quadros_analisados: usize,
     modelo_carregado: bool,
     caminho_modelo: PathBuf,
 }
@@ -319,11 +331,21 @@ impl MotorWakeWord {
         configuracao.fmt.endianness = Endianness::Little;
         configuracao.detector.threshold = LIMIAR_PONTUACAO;
         configuracao.detector.min_scores = MIN_PONTUACOES_PARCIAIS;
+        // O portão de voz do próprio motor (`detector.vad_mode`) fica desligado de
+        // propósito: o VAD do `rustpotter` compara a energia de cada quadro MFCC com
+        // o mínimo da janela de 50 quadros e só libera a comparação DTW quando
+        // algum quadro o dobro desse mínimo. Num sinal de amplitude constante —
+        // como o tom sintético dos testes e como os trechos estáveis da fala — essa
+        // razão nunca é atingida e a detecção deixa de acontecer. A disciplina de
+        // CPU do laço vem do agrupamento nativo do motor (quadros de 30 ms, salto
+        // MFCC de 10 ms) e da ausência de busy-spin, não de um portão que cega o
+        // detector. O custo real é medido pela suíte de desempenho (Req 14.4).
 
         let detector = Rustpotter::new(&configuracao).map_err(ErroWakeWord::Detector)?;
         let mut motor = Self {
             detector,
             pendentes: Vec::new(),
+            quadros_analisados: 0,
             modelo_carregado: false,
             caminho_modelo,
         };
@@ -388,20 +410,233 @@ impl MotorWakeWord {
     }
 
     /// Mesmo contrato de [`Self::processar_quadro`], para amostras avulsas.
+    ///
+    /// As amostras são acumuladas até o tamanho nativo do motor (480 amostras,
+    /// 30 ms) e só então entregues ao detector. É a disciplina de CPU do laço: a
+    /// comparação DTW roda no ritmo do motor, nunca uma vez por amostra e nunca
+    /// uma vez por quadro capturado.
     pub fn processar_amostras(&mut self, amostras: &[i16]) -> Option<DeteccaoWakeWord> {
         if !self.modelo_carregado {
             return None;
         }
         self.pendentes.extend_from_slice(amostras);
         let tamanho_quadro = self.amostras_por_quadro();
-        let mut deteccao = None;
+        let mut primeira: Option<DeteccaoWakeWord> = None;
         while self.pendentes.len() >= tamanho_quadro {
-            let quadro: Vec<i16> = self.pendentes.drain(..tamanho_quadro).collect();
-            if let Some(resultado) = self.detector.process_samples(quadro) {
-                deteccao = Some(resultado.into());
-                break;
+            let bloco: Vec<i16> = self.pendentes.drain(..tamanho_quadro).collect();
+            self.quadros_analisados += 1;
+            if let Some(resultado) = self.detector.process_samples(bloco) {
+                if primeira.is_none() {
+                    primeira = Some(resultado.into());
+                }
             }
         }
-        deteccao
+        primeira
+    }
+
+    /// Quantos quadros nativos do motor (30 ms) foram entregues ao detector.
+    ///
+    /// Determina o custo real do laço: o motor consome o áudio no próprio ritmo
+    /// (480 amostras), de modo que o número de quadros analisados acompanha o
+    /// tamanho do áudio e não o número de chamadas.
+    pub fn quadros_analisados(&self) -> usize {
+        self.quadros_analisados
+    }
+}
+
+/// Fotografia numérica dos contadores do laço de detecção contínua.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InstantaneoLoop {
+    /// Quadros recebidos do canal da captura.
+    pub quadros_recebidos: usize,
+    /// Quadros nativos do motor (30 ms) entregues ao detector — o ritmo real da
+    /// comparação DTW.
+    pub quadros_analisados: usize,
+    /// Detecções da Palavra_Chave emitidas no canal de detecções.
+    pub deteccoes_emitidas: usize,
+}
+
+/// Contadores do laço de detecção contínua, observáveis enquanto ele corre.
+///
+/// São compartilhados por `Arc` porque o laço roda em uma tarefa dedicada: quem
+/// o inicia (o bootstrap do Núcleo) precisa ler o progresso sem disputar a posse
+/// do motor.
+#[derive(Debug, Default)]
+pub struct ContadoresLoop {
+    quadros_recebidos: AtomicUsize,
+    quadros_analisados: AtomicUsize,
+    deteccoes_emitidas: AtomicUsize,
+}
+
+impl ContadoresLoop {
+    /// Fotografia numérica dos contadores.
+    pub fn instantaneo(&self) -> InstantaneoLoop {
+        InstantaneoLoop {
+            quadros_recebidos: self.quadros_recebidos.load(Ordering::Relaxed),
+            quadros_analisados: self.quadros_analisados.load(Ordering::Relaxed),
+            deteccoes_emitidas: self.deteccoes_emitidas.load(Ordering::Relaxed),
+        }
+    }
+}
+
+/// Supervisor do laço de detecção contínua da Palavra_Chave (design seção 6.4;
+/// Requisito 5.1).
+///
+/// # Contrato
+///
+/// - O laço é o **único consumidor** do canal de quadros entregue pela captura
+///   (`cpal`): cada quadro vai para o motor de detecção e, quando configurado, é
+///   repassado à Janela_Escuta (tarefa 6.5), que decide entre descartá-lo e
+///   retê-lo como áudio do Comando_Voz. Não há segundo stream, nem IPC, nem
+///   D-Bus no caminho crítico.
+/// - Nenhum processo `ciclops-sttd` é carregado, executado ou mencionado por
+///   este caminho: o wake word fica ativo *sem exigir o STT carregado*
+///   (Requisito 5.1, literal). O STT só nasce depois que a Janela_Escuta
+///   captura o Comando_Voz (tarefa 6.8).
+/// - A voz habilitada governa o laço (Requisito 13.4): com a voz desabilitada
+///   nenhum quadro é processado, nenhuma detecção é emitida e o laço termina.
+///
+/// # Disciplina de CPU
+///
+/// - **Sem busy-spin:** a tarefa dorme no canal (`recv().await`); não há
+///   polling, `sleep` fixo nem laço ocupado.
+/// - **Sem DTW por quadro capturado:** os quadros da captura (512 amostras) são
+///   acumulados até o tamanho nativo do motor (480 amostras, 30 ms) e só então
+///   entregues ao detector, que faz a própria janela MFCC com passo de 10 ms.
+/// - **Sem trabalho de silenciar o motor:** o laço não inventa portões de voz
+///   próprios; ele entrega o áudio no ritmo do motor e deixa o motor decidir
+///   (design seção 10: MFCC + distância vetorial por quadro, sem inferência de
+///   rede neural). O custo de repouso é medido pela suíte de desempenho do
+///   Requisito 14.4, com o wake word ativo.
+pub struct LoopDeteccao {
+    motor: MotorWakeWord,
+    quadros: mpsc::Receiver<QuadroAudio>,
+    deteccoes: Option<mpsc::Sender<EventoDeteccao>>,
+    quadros_janela: Option<mpsc::Sender<QuadroAudio>>,
+    voz_habilitada: Arc<AtomicBool>,
+    contadores: Arc<ContadoresLoop>,
+}
+
+impl LoopDeteccao {
+    /// Cria o laço sobre o canal de quadros entregue pela captura.
+    ///
+    /// Sem modelo treinado o motor não faz nenhuma comparação DTW: o laço
+    /// consome e descarta os quadros até o modelo ser carregado.
+    pub fn nova(motor: MotorWakeWord, quadros: mpsc::Receiver<QuadroAudio>) -> Self {
+        Self {
+            motor,
+            quadros,
+            deteccoes: None,
+            quadros_janela: None,
+            voz_habilitada: Arc::new(AtomicBool::new(true)),
+            contadores: Arc::new(ContadoresLoop::default()),
+        }
+    }
+
+    /// Define o canal de detecções — a costura com a Janela_Escuta (tarefa 6.5).
+    ///
+    /// É o canal devolvido por [`crate::voz::janela_escuta::JanelaEscuta::remetente_deteccoes`].
+    pub fn com_deteccoes(mut self, deteccoes: mpsc::Sender<EventoDeteccao>) -> Self {
+        self.deteccoes = Some(deteccoes);
+        self
+    }
+
+    /// Define o canal de quadros repassados à Janela_Escuta (tarefa 6.5).
+    ///
+    /// A janela é quem decide, entre descartar e reter, o que fazer com cada
+    /// quadro; o laço só redireciona o mesmo fluxo de áudio.
+    pub fn com_quadros_janela(mut self, quadros: mpsc::Sender<QuadroAudio>) -> Self {
+        self.quadros_janela = Some(quadros);
+        self
+    }
+
+    /// Define a bandeira de voz habilitada (Requisito 13.4).
+    pub fn com_voz(mut self, voz_habilitada: Arc<AtomicBool>) -> Self {
+        self.voz_habilitada = voz_habilitada;
+        self
+    }
+
+    /// Contadores compartilhados do laço, observáveis enquanto ele corre.
+    pub fn contadores(&self) -> Arc<ContadoresLoop> {
+        Arc::clone(&self.contadores)
+    }
+
+    /// Executa o laço até o canal de quadros fechar ou a voz ser desabilitada.
+    ///
+    /// A detecção é enviada **antes** de o quadro corrente ser repassado à
+    /// Janela_Escuta: assim a janela abre no primeiro quadro seguinte e o áudio
+    /// do Comando_Voz é capturado sem o rabo da própria Palavra_Chave.
+    pub async fn executar(mut self) {
+        while let Some(quadro) = self.quadros.recv().await {
+            if !self.voz_habilitada.load(Ordering::Relaxed) {
+                tracing::info!("voz desabilitada: laço de detecção contínua encerrado");
+                break;
+            }
+            self.contadores.quadros_recebidos.fetch_add(1, Ordering::Relaxed);
+            if let Some(deteccao) = self.motor.processar_quadro(&quadro) {
+                self.contadores.deteccoes_emitidas.fetch_add(1, Ordering::Relaxed);
+                tracing::info!(
+                    nome = %deteccao.nome,
+                    pontuacao = deteccao.pontuacao,
+                    "Palavra_Chave detectada — abrindo a Janela_Escuta (sem carregar o STT)"
+                );
+                if let Some(remetente) = &self.deteccoes {
+                    if remetente
+                        .send(EventoDeteccao::com_instante(Instant::now()))
+                        .await
+                        .is_err()
+                    {
+                        tracing::warn!(
+                            "canal de detecções fechado: a Janela_Escuta não está mais acompanhando"
+                        );
+                    }
+                }
+            }
+            if let Some(remetente) = &self.quadros_janela {
+                let _ = remetente.send(quadro).await;
+            }
+            // O ritmo da comparação DTW é o do motor (quadros de 30 ms), não o
+            // do quadro capturado: é esse contador que mede o custo do laço.
+            self.contadores
+                .quadros_analisados
+                .store(self.motor.quadros_analisados(), Ordering::Relaxed);
+        }
+        tracing::debug!("laço de detecção contínua encerrado");
+    }
+
+    /// Executa o laço em uma tarefa dedicada e devolve o `JoinHandle`.
+    pub fn iniciar(self) -> JoinHandle<()> {
+        tokio::spawn(self.executar())
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Caminho de um modelo que não existe — o motor fica sem wake word.
+    fn caminho_inexistente() -> PathBuf {
+        PathBuf::from("/tmp/ciclops-wakeword-modelo-inexistente")
+    }
+
+    /// Motor sem modelo: nenhum quadro chega ao detector (nenhuma comparação DTW).
+    #[test]
+    fn motor_sem_modelo_nao_analisa_nenhum_quadro() {
+        let mut motor = MotorWakeWord::com_caminho(caminho_inexistente()).expect("motor sem modelo");
+        assert!(!motor.modelo_carregado());
+
+        let quadro = QuadroAudio {
+            amostras: vec![0; 512],
+        };
+        assert!(motor.processar_quadro(&quadro).is_none());
+        assert_eq!(motor.quadros_analisados(), 0);
+    }
+
+    /// O tamanho nativo do motor é o do `rustpotter`: 480 amostras (30 ms a 16 kHz).
+    #[test]
+    fn tamanho_nativo_do_quadro_do_motor() {
+        let motor =
+            MotorWakeWord::com_caminho(caminho_inexistente()).expect("motor sem modelo");
+        assert_eq!(motor.amostras_por_quadro(), 480);
     }
 }
