@@ -157,6 +157,10 @@ fn id_de_mensagem(mensagem: &Mensagem) -> &str {
         | Mensagem::ContextoEvento { id, .. }
         | Mensagem::TreinarPalavraChave { id, .. }
         | Mensagem::PalavraChaveTreinada { id, .. }
+        | Mensagem::ListarPermissoes { id, .. }
+        | Mensagem::PermissoesPorIntegracao { id, .. }
+        | Mensagem::DesabilitarIntegracao { id, .. }
+        | Mensagem::IntegracaoDesabilitada { id, .. }
         | Mensagem::Erro { id, .. } => id,
         _ => "",
     }

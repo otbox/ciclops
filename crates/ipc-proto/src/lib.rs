@@ -8,7 +8,8 @@
 //! Cada mensagem tem o campo discriminador `tipo`; as mensagens cliente→servidor
 //! (`comando_texto`, `comando_voz_transcrito`, `falar_resposta`,
 //! `consultar_estado_estrutural`, `consulta_contexto`, `treinar_palavra_chave`,
-//! `erro`) carregam um `id` que correlaciona pedido/resposta.
+//! `listar_permissoes`, `desabilitar_integracao`, `erro`) carregam um `id` que
+//! correlaciona pedido/resposta.
 //!
 //! Crate compartilhada por `ciclops-core`, `ciclops-quickbar` e `ciclops-console`
 //! (design seção 1.1), por isso é **dados puros** (`serde`/`serde_json`): nenhuma
@@ -108,11 +109,25 @@ pub struct EstadoServicoMudou {
     pub estado: Estado,
 }
 
+/// Entrada de `integracoes` na resposta `permissoes_por_integracao` — uma
+/// Coletor/Integração habilitada e as permissões que ele declara no Núcleo
+/// (design seção 7: `Permissao` por Coletor; seção 9.2: `integracoes_habilitadas`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IntegracaoPermissoes {
+    /// Identificador do tipo de verificação (chave de `integracoes_habilitadas`).
+    pub tipo_verificacao: String,
+    /// Estado de habilitação do tipo (`integracoes_habilitadas.habilitado`).
+    pub habilitada: bool,
+    /// Permissões exigidas pelo Coletor (`Coletor::permissoes()`, design seção 7).
+    pub permissoes: Vec<String>,
+}
+
 /// O catálogo completo de mensagens do socket Unix entre o Núcleo e as superfícies
 /// (design seção 8.1). Cada mensagem tem o campo discriminador `tipo`; as
 /// mensagens cliente→servidor (`comando_texto`, `comando_voz_transcrito`,
 /// `falar_resposta`, `consultar_estado_estrutural`, `consulta_contexto`,
-/// `treinar_palavra_chave`, `erro`) carregam um `id`.
+/// `treinar_palavra_chave`, `listar_permissoes`, `desabilitar_integracao`, `erro`)
+/// carregam um `id`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum Mensagem {
@@ -129,6 +144,29 @@ pub enum Mensagem {
     ModoOperacaoMudou { modo: ModoOperacao },
     /// Transcrição do Comando_Voz terminada (Núcleo → quickbar).
     ComandoVozTranscrito { id: String, texto: String },
+    /// Pedido de permissões do Núcleo — as permissões declaradas por cada
+    /// Coletor/Integração habilitada (Requisito 13.1).
+    ListarPermissoes { id: String },
+    /// Resposta a `listar_permissoes`: porção de permissões de cada
+    /// Coletor/Integração habilitada.
+    PermissoesPorIntegracao {
+        id: String,
+        integracoes: Vec<IntegracaoPermissoes>,
+    },
+    /// Pedido para desabilitar um tipo de verificação inteiro (Requisito 13.2):
+    /// toda verificação desse tipo para de executar na próxima despacho,
+    /// sem reinício do Núcleo.
+    DesabilitarIntegracao {
+        id: String,
+        tipo_verificacao: String,
+    },
+    /// Confirmação de `desabilitar_integracao` — o tipo pedido ficou com
+    /// `integracoes_habilitadas.habilitado = 0`; o próximo
+    /// `integracao_habilitada` reflete o estado.
+    IntegracaoDesabilitada {
+        id: String,
+        tipo_verificacao: String,
+    },
     /// Pedido para o Núcleo falar a resposta via TTS (design seção 8.4).
     FalarResposta { id: String, texto: String },
     /// Pedido de fatos do Estado_Ambiente (cliente → Núcleo).
@@ -493,5 +531,52 @@ mod tests {
             FiltroEstadoEstrutural::Todos { todos: true }
         );
         assert_eq!(serde_json::to_string(&todos).unwrap(), r#"{"todos":true}"#);
+    }
+
+    #[test]
+    fn listar_permissoes() {
+        round_trip(
+            Mensagem::ListarPermissoes {
+                id: "req-1".to_string(),
+            },
+            "listar_permissoes",
+        );
+    }
+
+    #[test]
+    fn permissoes_por_integracao() {
+        round_trip(
+            Mensagem::PermissoesPorIntegracao {
+                id: "req-1".to_string(),
+                integracoes: vec![IntegracaoPermissoes {
+                    tipo_verificacao: "processo".to_string(),
+                    habilitada: true,
+                    permissoes: vec!["ler estado de processos em /proc".to_string()],
+                }],
+            },
+            "permissoes_por_integracao",
+        );
+    }
+
+    #[test]
+    fn desabilitar_integracao() {
+        round_trip(
+            Mensagem::DesabilitarIntegracao {
+                id: "req-1".to_string(),
+                tipo_verificacao: "systemd".to_string(),
+            },
+            "desabilitar_integracao",
+        );
+    }
+
+    #[test]
+    fn integracao_desabilitada() {
+        round_trip(
+            Mensagem::IntegracaoDesabilitada {
+                id: "req-1".to_string(),
+                tipo_verificacao: "systemd".to_string(),
+            },
+            "integracao_desabilitada",
+        );
     }
 }

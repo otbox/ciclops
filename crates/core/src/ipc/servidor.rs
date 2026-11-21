@@ -11,9 +11,11 @@
 //! "Mensagens IPC recebidas pelo Núcleo").
 
 use crate::atencao::ModoOperacaoMemoria;
+use crate::coletores::registro::RegistroColetores;
 use crate::ipc::config_voz::ConfigVoz;
 use crate::ipc::consultas::Consultas;
 use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
+use crate::ipc::permissoes::{desabilitar_integracao, listar_permissoes};
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -75,7 +77,11 @@ pub trait ProcessadorMensagens: Send + Sync {
 /// habilitada e o modo não suprimir, registra o efeito de fala no coletor. O cliente
 /// nunca decide o modo, e nenhum `Evento`, `Alerta` ou notificação visual é criado.
 /// Também encaminha as mensagens de preferência de voz (5.13) ao handler `config_voz`,
-/// que persiste a escolha no mesmo banco das consultas. As demais mensagens apenas
+/// que persiste a escolha no mesmo banco das consultas. Os pedidos de Permissões
+/// (`listar_permissoes`, `desabilitar_integracao` — tarefa 5.11) são encaminhados ao
+/// handler em `ipc::permissoes`: a lista reflete `integracoes_habilitadas` (leitura)
+/// e a desabilitação escreve `habilitado = 0` nela, com efeito na próxima despacho
+/// (gate em `RegistroColetores::despachar`). As demais mensagens apenas
 /// geram um `debug!` e não produzem resposta.
 pub struct ProcessadorDominio {
     consultas: Consultas,
@@ -83,6 +89,7 @@ pub struct ProcessadorDominio {
     modo: ModoOperacaoMemoria,
     voz_habilitada: bool,
     falas: ColetorEfeitosFalso,
+    permissoes: RegistroColetores,
 }
 
 impl ProcessadorDominio {
@@ -116,6 +123,9 @@ impl ProcessadorDominio {
             modo,
             voz_habilitada,
             falas,
+            // A Tela de Permissões (5.11) lê as permissões declaradas pelos Coletores
+            // registrados — o mesmo catálogo de tipos que a lista exibe.
+            permissoes: RegistroColetores::new(),
         }
     }
 }
@@ -153,6 +163,21 @@ impl ProcessadorMensagens for ProcessadorDominio {
             | Mensagem::ToggleVoz { .. }
             | Mensagem::ConfigurarVozHabilitada { .. }
             | Mensagem::DefinirVozHabilitada { .. } => self.config_voz.processar(&mensagem),
+            // Permissões (5.11): a lista e a desabilitação usam a conexão
+            // compartilhada com as consultas — o gate de habilitação fica no SQLite.
+            Mensagem::ListarPermissoes { id, .. } => {
+                let conn = self.consultas.conexao();
+                let conn = conn.lock().unwrap();
+                vec![listar_permissoes(&conn, id, &self.permissoes)]
+            }
+            Mensagem::DesabilitarIntegracao {
+                id,
+                tipo_verificacao,
+            } => {
+                let conn = self.consultas.conexao();
+                let conn = conn.lock().unwrap();
+                vec![desabilitar_integracao(&conn, id, tipo_verificacao)]
+            }
             _ => {
                 debug!(
                     ?mensagem,
