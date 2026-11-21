@@ -655,6 +655,7 @@ dependencies = [
  "ciclops-ipc-proto",
  "ciclops-medicao-proc",
  "ciclops-rustpotter",
+ "ciclops-sttd",
  "cpal",
  "dirs 6.0.0",
  "ksni",
