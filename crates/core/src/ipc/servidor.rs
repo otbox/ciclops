@@ -11,6 +11,7 @@
 //! "Mensagens IPC recebidas pelo Núcleo").
 
 use crate::atencao::ModoOperacaoMemoria;
+use crate::ipc::config_voz::ConfigVoz;
 use crate::ipc::consultas::Consultas;
 use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
 use async_trait::async_trait;
@@ -73,9 +74,12 @@ pub trait ProcessadorMensagens: Send + Sync {
 /// da tarefa 4.10: o Núcleo consulta o `Modo_Operação` vigente e, se a voz estiver
 /// habilitada e o modo não suprimir, registra o efeito de fala no coletor. O cliente
 /// nunca decide o modo, e nenhum `Evento`, `Alerta` ou notificação visual é criado.
-/// As demais mensagens apenas geram um `debug!` e não produzem resposta.
+/// Também encaminha as mensagens de preferência de voz (5.13) ao handler `config_voz`,
+/// que persiste a escolha no mesmo banco das consultas. As demais mensagens apenas
+/// geram um `debug!` e não produzem resposta.
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    config_voz: ConfigVoz,
     modo: ModoOperacaoMemoria,
     voz_habilitada: bool,
     falas: ColetorEfeitosFalso,
@@ -104,8 +108,11 @@ impl ProcessadorDominio {
         voz_habilitada: bool,
         falas: ColetorEfeitosFalso,
     ) -> Self {
+        // A preferência de voz (5.13) é persistida no mesmo banco usado pelas consultas.
+        let config_voz = ConfigVoz::new(consultas.conexao());
         Self {
             consultas,
+            config_voz,
             modo,
             voz_habilitada,
             falas,
@@ -129,6 +136,23 @@ impl ProcessadorMensagens for ProcessadorDominio {
                 }
                 Vec::new()
             }
+            // Preferência de voz (5.13): o Núcleo lê/grava a preferência no SQLite.
+            Mensagem::ConsultarVoz { .. }
+            | Mensagem::ConsultarConfigVoz { .. }
+            | Mensagem::ConsultarPreferenciaVoz { .. }
+            | Mensagem::ObterVoz { .. }
+            | Mensagem::ObterConfigVoz { .. }
+            | Mensagem::LerVoz { .. }
+            | Mensagem::LerConfigVoz { .. }
+            | Mensagem::ConfigurarVoz { .. }
+            | Mensagem::ConfigurarConfigVoz { .. }
+            | Mensagem::DefinirVoz { .. }
+            | Mensagem::DefinirConfigVoz { .. }
+            | Mensagem::HabilitarVoz { .. }
+            | Mensagem::AlternarVoz { .. }
+            | Mensagem::ToggleVoz { .. }
+            | Mensagem::ConfigurarVozHabilitada { .. }
+            | Mensagem::DefinirVozHabilitada { .. } => self.config_voz.processar(&mensagem),
             _ => {
                 debug!(
                     ?mensagem,

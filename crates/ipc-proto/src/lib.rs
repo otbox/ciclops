@@ -157,6 +157,65 @@ pub enum Mensagem {
     TreinarPalavraChave { id: String, amostras: Vec<String> },
     /// Confirmação do treino da Palavra_Chave — resposta de `treinar_palavra_chave`.
     PalavraChaveTreinada { id: String },
+    /// Preferência de voz: consulta (cliente → Núcleo, Requisito 13.4).
+    ConsultarVoz { id: String },
+    /// Preferência de voz atual — resposta de `consultar_voz`.
+    Voz { id: String, habilitada: bool },
+    /// Preferência de voz (config): consulta (cliente → Núcleo, Requisito 13.4).
+    ConsultarConfigVoz { id: String },
+    /// Preferência de voz (config) atual — resposta de `consultar_config_voz`.
+    ConfigVoz { id: String, habilitada: bool },
+    /// Preferência de voz: consulta (nome alternativo).
+    ConsultarPreferenciaVoz { id: String },
+    /// Preferência de voz atual — resposta alternativa.
+    PreferenciaVoz { id: String, habilitada: bool },
+    /// Preferência de voz: consulta (nome alternativo).
+    ObterVoz { id: String },
+    /// Preferência de voz: consulta (nome alternativo).
+    ObterConfigVoz { id: String },
+    /// Preferência de voz: consulta (nome alternativo).
+    LerVoz { id: String },
+    /// Preferência de voz: consulta (nome alternativo).
+    LerConfigVoz { id: String },
+
+    /// Define a preferência de voz (cliente → Núcleo, Requisito 13.4).
+    ConfigurarVoz { id: String, habilitada: bool },
+    /// Confirmação da alteração da preferência de voz — resposta de `configurar_voz`.
+    VozConfigurada { id: String, habilitada: bool },
+    /// Define a preferência de voz (nome alternativo).
+    ConfigurarConfigVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    ConfigVozConfigurada { id: String, habilitada: bool },
+    /// Define a preferência de voz (nome alternativo).
+    DefinirVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    VozDefinida { id: String, habilitada: bool },
+    /// Define a preferência de voz (nome alternativo).
+    DefinirConfigVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    ConfigVozDefinida { id: String, habilitada: bool },
+    /// Habilita/desabilita a voz (nome alternativo).
+    HabilitarVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    VozHabilitada { id: String, habilitada: bool },
+    /// Habilita/desabilita a voz (nome alternativo).
+    AlternarVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    VozAlternada { id: String, habilitada: bool },
+    /// Toggle da voz (nome alternativo).
+    ToggleVoz { id: String, habilitada: bool },
+    /// Confirmação alternativa.
+    VozToggled { id: String, habilitada: bool },
+
+    /// Define a preferência de voz usando o campo `voz_habilitada`.
+    ConfigurarVozHabilitada { id: String, voz_habilitada: bool },
+    /// Confirmação alternativa.
+    VozHabilitadaConfigurada { id: String, voz_habilitada: bool },
+    /// Define a preferência de voz usando o campo `voz_habilitada`.
+    DefinirVozHabilitada { id: String, voz_habilitada: bool },
+    /// Confirmação alternativa.
+    VozHabilitadaDefinida { id: String, voz_habilitada: bool },
+
     /// Erro enviado em resposta a um pedido (design seção 8.1).
     Erro { id: String, mensagem: String },
 }

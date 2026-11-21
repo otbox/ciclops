@@ -178,6 +178,13 @@ impl Consultas {
         }
     }
 
+    /// Devolve a conexão compartilhada para handlers que persistem configurações no
+    /// mesmo banco (5.13 — preferência de voz). Não expõe escrita direta: o `Mutex`
+    /// continua protegendo o acesso.
+    pub fn conexao(&self) -> Arc<Mutex<Connection>> {
+        self.conn.clone()
+    }
+
     /// Forma usada pelo servidor: devolve um vetor de respostas (0 ou 1 mensagem).
     /// Só o pedido de consulta gera resposta; demais mensagens não são tratadas aqui.
     pub fn processar(&self, mensagem: &Mensagem) -> Vec<Mensagem> {
