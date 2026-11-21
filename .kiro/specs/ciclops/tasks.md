@@ -295,7 +295,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Origem: tarefa acrescentada durante a execução — a Task 4.7 implementou `fluxo_consulta.rs` mas o `main.rs` da janela (Task 4.4) continua só enviando `comando_texto` ao Núcleo e descartando a conexão, sem exibir a resposta. Sem este ligamento, o Requisito 9.2/9.3 não é atendido (a resposta existe, mas o Usuário não a vê).
     - Arquivos: `crates/quickbar/src/main.rs` (a janela egui/eframe), `crates/quickbar/src/fluxo_consulta.rs` (o fluxo já implementado).
     - Pronto: ao enviar, a janela executa o fluxo da tarefa 4.7 (fallback por regex primeiro; `nlu-client` só se não casar; `consultar_estado_estrutural` ao Núcleo; formulação; e `falar_resposta` quando a voz estiver habilitada e o modo permitir — este último passo é da tarefa 6.15) e **exibe o texto resultante na mesma janela**, em vez de fechar. A janela continua fechando em cancelar (Esc) ou perder o foco. O texto exibido é exatamente o que seria falado. Teste de integração: pergunta sobre serviço cadastrado → a resposta aparece com a hora da última verificação; pergunta sobre serviço inexistente → "não tenho esse dado", nunca um estado inventado (Req 3.2); provedor de LLM indisponível → o caminho de fallback responde sem rede.
-  - [ ] 4.12 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
+  - [ ] 4.13 Unificar os helpers de caminho do socket em `ipc-proto`
+    - Requisito: base de 3.1, 4.1, 9.1 (o socket é o contrato entre o Núcleo e as superfícies).
+    - Design: seção 8.1 (o socket vive em `$XDG_RUNTIME_DIR/ciclops/core.sock`).
+    - Origem: tarefa acrescentada durante a execução — o revisor da Task 4.4/5.1 pointed out that `diretorio_runtime`, `caminho_socket_em` e `caminho_socket` estão **duplicados** em `crates/quickbar/src/main.rs` e `crates/console/src-tauri/src/main.rs`, com risco de divergirem (o quickbar e o Console passariam a procurar o socket em lugares diferentes).
+    - Arquivos: `crates/ipc-proto/src/lib.rs` (os helpers canônicos), `crates/quickbar/src/main.rs` e `crates/console/src-tauri/src/main.rs` (passam a usar os canônicos; remover as cópias).
+    - Pronto: existe **uma** implementação dos helpers, usada pelo quickbar, pelo Console e pelo Núcleo; os três resolvedem o mesmo caminho para o mesmo `$XDG_RUNTIME_DIR`; teste cobrindo o caminho canônico e o fallback (sem `XDG_RUNTIME_DIR`) prova que as três superfícies concordam.
+  - [ ] 4.14 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
 
 ---
 
