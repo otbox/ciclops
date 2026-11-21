@@ -3,6 +3,13 @@ name = "ciclops-console"
 version = "0.1.0"
 edition = "2021"
 
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
 [dependencies]
 ciclops-ipc-proto = { path = "../../ipc-proto" }
 ciclops-nlu-client = { path = "../../nlu-client" }
+tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+serde_json = "1.0"
