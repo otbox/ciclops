@@ -407,6 +407,7 @@ dependencies = [
  "chrono",
  "ciclops-ipc-proto",
  "ciclops-medicao-proc",
+ "ciclops-sttd",
  "cpal",
  "dirs",
  "ksni",

@@ -22,3 +22,6 @@ cpal = "0.18"
 
 [dev-dependencies]
 ciclops-medicao-proc = { path = "../medicao-proc" }
+# Protocolo de enquadramento real do STT: o teste de Requisito 14.3 precisa decoder o
+# handshake PRONTO e enquadrar o Comando_Voz sintético sem duplicar essa lógica.
+ciclops-sttd = { path = "../sttd" }
