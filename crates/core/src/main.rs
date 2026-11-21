@@ -54,6 +54,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             info!("Modo_Bordo indisponível nesta sessão (sem org.kde.StatusNotifierWatcher)");
         }
 
+        // 1.2 Wake word (design seção 4): o motor vive no Núcleo e carrega o blob
+        // `~/.local/share/ciclops/wakeword.model` automaticamente no bootstrap,
+        // quando o Usuário já treinou a Palavra_Chave. Sem processo extra, sem FFI.
+        let _motor_wakeword = ciclops_core::voz::wakeword::MotorWakeWord::novo()?;
+        info!(
+            modelo_carregado = _motor_wakeword.modelo_carregado(),
+            caminho = %_motor_wakeword.caminho_modelo().display(),
+            "Motor de wake word inicializado (modelo carregado automaticamente quando presente)"
+        );
+
         // 2. Capacidade 1: Verificação honesta do ambiente ao iniciar (Requisito 1)
         let servicos = {
             let conn_guard = conn_arc.lock().unwrap();
