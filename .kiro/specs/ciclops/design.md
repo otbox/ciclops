@@ -455,6 +455,8 @@ A implementação real sobre `zbus` chama `Notify(app_name, replaces_id, app_ico
 
 Socket Unix em `$XDG_RUNTIME_DIR/ciclops/core.sock`, aberto pelo Núcleo na inicialização (`tokio::net::UnixListener`). Mensagens são objetos JSON delimitados por `\n` (NDJSON) — seguro porque `serde_json` escapa qualquer `\n` literal dentro de strings, então um objeto nunca é dividido por um `\n` não controlado. Esse padrão é o mesmo usado por protocolos de IPC de daemons de desktop Linux conhecidos (ex.: o protocolo do `sway`/`i3`), o que facilita depuração manual com ferramentas como `socat` ou `nc -U` durante o desenvolvimento.
 
+**Regra de caminho (uma só).** O caminho do socket é resolvido por uma única implementação, em `ciclops-ipc-proto` (`caminho_socket`), usada pelo Núcleo, pelo `ciclops-quickbar` e pelo `ciclops-console` — assim os três procuram o socket exatamente no mesmo lugar e nunca divergem. A regra é `$XDG_RUNTIME_DIR/ciclops/core.sock`. **Fallback documentado:** quando `XDG_RUNTIME_DIR` não está definida ou está vazia (por exemplo, num shell de desenvolvimento fora da sessão gráfica), o diretório de runtime é o diretório temporário (`$TMPDIR`, ou `/tmp`), e o socket fica em `<diretório temporário>/ciclops/core.sock`. A ausência da variável não é um erro: o IPC continua acessível, desde que Núcleo e superfícies compartilhem a mesma resolução.
+
 Cada mensagem tem um campo discriminador `tipo`:
 
 ```json

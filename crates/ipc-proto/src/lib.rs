@@ -15,8 +15,65 @@
 //! dependência de cliente HTTP nem de SDK de LLM pode ser importada aqui, pois isso
 //! seria compilada dentro do Núcleo, que nunca pode ter essas dependências (design
 //! seção 1, seção 8.4).
+//!
+//! A crate também é a **casa canônica da regra de caminho do socket** (design seção
+//! 8.1): `caminho_socket_em`, `diretorio_runtime` e `caminho_socket` vivem aqui, e
+//! o Núcleo, o quickbar e o Console usam exatamente estas funções — assim os três
+//! resolvem o **mesmo** caminho para o mesmo ambiente (Task 4.13).
 
 use serde::{Deserialize, Serialize};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+/// Diretório do socket dentro do diretório de runtime (design seção 8.1).
+const DIRETORIO_SOCKET: &str = "ciclops";
+
+/// Nome do arquivo do socket do Núcleo (design seção 8.1).
+const NOME_SOCKET: &str = "core.sock";
+
+/// Monta o caminho do socket dentro de um diretório de runtime já escolhido.
+///
+/// Esta é a **única** implementação da regra de caminho do socket: o Núcleo, o
+/// quickbar e o Console chamam esta função (direta ou indiretamente), então os
+/// três procuram o socket no mesmo lugar para o mesmo ambiente (design seção 8.1).
+pub fn caminho_socket_em(diretorio_runtime: impl AsRef<Path>) -> PathBuf {
+    diretorio_runtime
+        .as_ref()
+        .join(DIRETORIO_SOCKET)
+        .join(NOME_SOCKET)
+}
+
+/// Resolve o diretório de runtime do XDG a partir do valor bruto de
+/// `XDG_RUNTIME_DIR`.
+///
+/// `XDG_RUNTIME_DIR` é a fonte canônica: quando a variável está definida e não
+/// vazia, o seu valor **é** o diretório de runtime. Quando falta — ou está vazia,
+/// como num shell de desenvolvimento fora da sessão gráfica — o fallback é
+/// `std::env::temp_dir()` (`$TMPDIR`, ou `/tmp`).
+///
+/// A ausência da variável não é um erro: o IPC continua acessível, desde que
+/// Núcleo e superfícies usem esta mesma resolução. É por isso que a regra mora
+/// aqui, e não em uma cópia por binário.
+pub fn diretorio_runtime_de(xdg_runtime_dir: Option<&OsStr>) -> PathBuf {
+    match xdg_runtime_dir {
+        Some(valor) if !valor.is_empty() => PathBuf::from(valor),
+        _ => std::env::temp_dir(),
+    }
+}
+
+/// Diretório de runtime do XDG do processo atual: o valor de `XDG_RUNTIME_DIR` ou,
+/// se faltar, o fallback documentado em [`diretorio_runtime_de`].
+pub fn diretorio_runtime() -> PathBuf {
+    diretorio_runtime_de(std::env::var_os("XDG_RUNTIME_DIR").as_deref())
+}
+
+/// Caminho canônico do socket Unix do Núcleo: `$XDG_RUNTIME_DIR/ciclops/core.sock`
+/// (design seção 8.1).
+///
+/// O Núcleo cria o socket nesse caminho; o quickbar e o Console se conectam a ele.
+pub fn caminho_socket() -> PathBuf {
+    caminho_socket_em(diretorio_runtime())
+}
 
 /// Severidade das mensagens do catálogo — valores compatíveis com
 /// `config_tipo_evento.severidade_padrao` e com a coluna `eventos.severidade`
@@ -164,6 +221,52 @@ pub enum Mensagem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Caminho canônico: com `XDG_RUNTIME_DIR` definido, o socket vive em
+    /// `<XDG_RUNTIME_DIR>/ciclops/core.sock` (design seção 8.1).
+    #[test]
+    fn caminho_canonico_vive_no_diretorio_de_runtime_do_xdg() {
+        assert_eq!(
+            caminho_socket_em("/run/user/1000"),
+            PathBuf::from("/run/user/1000/ciclops/core.sock")
+        );
+        assert_eq!(
+            diretorio_runtime_de(Some(OsStr::new("/run/user/1000"))),
+            PathBuf::from("/run/user/1000")
+        );
+        assert_eq!(
+            caminho_socket_em(diretorio_runtime_de(Some(OsStr::new("/run/user/1000")))),
+            PathBuf::from("/run/user/1000/ciclops/core.sock")
+        );
+    }
+
+    /// Fallback: sem `XDG_RUNTIME_DIR` (ou com ela vazia), o socket vai para o
+    /// diretório temporário — a mesma regra vale para o Núcleo, o quickbar e o
+    /// Console, então os três continuam concordando.
+    #[test]
+    fn sem_xdg_runtime_dir_o_socket_vai_para_o_diretorio_temporario() {
+        assert_eq!(diretorio_runtime_de(None), std::env::temp_dir());
+        assert_eq!(diretorio_runtime_de(Some(OsStr::new(""))), std::env::temp_dir());
+        assert_eq!(
+            caminho_socket_em(diretorio_runtime_de(None)),
+            std::env::temp_dir().join("ciclops").join("core.sock")
+        );
+    }
+
+    /// O caminho que o processo resolve é sempre o caminho canônico montado a
+    /// partir do diretório de runtime resolvido.
+    #[test]
+    fn o_socket_do_processo_e_o_caminho_canonico() {
+        assert_eq!(caminho_socket(), caminho_socket_em(diretorio_runtime()));
+
+        // A regra reescrita de forma independente: `XDG_RUNTIME_DIR` não vazio
+        // manda; ausente ou vazio, o diretório temporário assume.
+        let esperado = std::env::var_os("XDG_RUNTIME_DIR")
+            .filter(|valor| !valor.is_empty())
+            .map(|valor| PathBuf::from(valor).join("ciclops").join("core.sock"))
+            .unwrap_or_else(|| std::env::temp_dir().join("ciclops").join("core.sock"));
+        assert_eq!(caminho_socket(), esperado);
+    }
 
     /// Round-trip de uma mensagem: serializa, exige o discriminador `tipo` no JSON e
     /// deserializa de volta exigindo igualdade. Sem depender de nenhum binário.

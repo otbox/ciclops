@@ -5,6 +5,11 @@
 //! `serde_json` escapa qualquer `\n` literal dentro de strings, então uma linha nunca
 //! divide um objeto.
 //!
+//! A **regra de caminho** do socket não vive aqui: `caminho_socket_em` e
+//! `caminho_socket` são reexportados de `ciclops-ipc-proto`, a casa canônica
+//! compartilhada com o quickbar e o Console — assim o Núcleo e as superfícies
+//! procuram o socket exatamente no mesmo lugar (design seção 8.1, Task 4.13).
+//!
 //! Cada conexão é atendida por uma tarefa independente. Uma mensagem malformada (ou com
 //! `tipo` desconhecido) recebe uma resposta `{"tipo":"erro", ...}` com o `id` da mensagem,
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
@@ -25,32 +30,10 @@ use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
 use tracing::{debug, error, info};
 
-/// Diretório relativo ao diretório de runtime e nome do arquivo do socket (design seção 8.1).
-const DIRETORIO_SOCKET: &str = "ciclops";
-const NOME_SOCKET: &str = "core.sock";
-
-/// Monta o caminho do socket dentro de um diretório de runtime já escolhido.
-pub fn caminho_socket_em(diretorio_runtime: impl AsRef<Path>) -> PathBuf {
-    diretorio_runtime
-        .as_ref()
-        .join(DIRETORIO_SOCKET)
-        .join(NOME_SOCKET)
-}
-
-/// Caminho canônico do socket: `$XDG_RUNTIME_DIR/ciclops/core.sock` (design seção 8.1).
-///
-/// Quando `XDG_RUNTIME_DIR` não está definida ou está vazia — por exemplo num shell de
-/// desenvolvimento fora da sessão gráfica — usa `std::env::temp_dir()` como fallback.
-/// Isso é documentado aqui para deixar claro que a ausência da variável não é um erro:
-/// o IPC continua acessível, desde que cliente e Núcleo usem a mesma resolução.
-pub fn caminho_socket_padrao() -> PathBuf {
-    let diretorio_runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-
-    caminho_socket_em(diretorio_runtime)
-}
+/// Regra de caminho do socket (design seção 8.1) — implementação única, em
+/// `ciclops-ipc-proto`: o quickbar e o Console usam as mesmas funções, então os
+/// três resolvem o mesmo caminho para o mesmo ambiente (Task 4.13).
+pub use ciclops_ipc_proto::{caminho_socket, caminho_socket_em};
 
 /// Ponto de extensão para os handlers de domínio (tarefas 4.3 em diante).
 ///
