@@ -226,7 +226,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Origem: tarefa acrescentada durante a execução — a Task 3.19 entregou o efeito falado pela seam `SumidouroFala` (definida em `crates/core/src/eventos/motor.rs`), porque a fila da Task 6.12 ainda não existia na base daquela tarefa. A seam é a fronteira certa (o motor decide, a entrega é abstraída), mas ela precisa ser ligada ao `FilaFala` real, e não a uma implementação nula.
     - Arquivos: `crates/core/src/main.rs` (ligar o `FilaFala` da 6.12 ao `EfeitosMotor.fala`), `crates/core/src/eventos/motor.rs` (seam), `crates/core/src/voz/tts.rs` (a fila).
     - Pronto: um Evento Crítico com voz habilitada **fala de verdade** pelo `espeak-ng` (verificável: a fila recebe o texto e um `espeak-ng` real é executado com `--stdin`); com a voz desabilitada, nada é falado e a resposta em texto permanece intacta (Req 15.5); a fila continua serializando (dois Eventos Críticos simultâneos não sobrepõem a fala, seção 6.5).
-  - [ ] 3.22 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
+  - [ ] 3.22 Persistir a troca de Modo_Operação em `configuracoes`
+    - Requisito: 7.4 (a troca se aplica aos Eventos seguintes em até 1 segundo, sem reiniciar o Núcleo), 7.6 (o modo atual é exibido no Console e no Modo_Bordo).
+    - Design: seção 5.2 (nó `MODOSUP`), seção 8.3 (menu da bandeja com "Modo: Normal/Concentração/Silencioso").
+    - Origem: tarefa acrescentada durante a execução — o `ModoOperacaoMemoria` (Task 3.13) carrega o modo de `configuracoes` no bootstrap, mas `definir()` altera só a memória; a troca feita pelo menu da bandeja (Task 3.15) portanto se perde ao reiniciar o Núcleo. O README da Task 8.4 documentou essa limitação.
+    - Arquivos: `crates/core/src/atencao/modo_operacao.rs` (persistir na chave `modo_operacao`), `crates/core/src/dbus/tray.rs` (o menu da bandeja passa a persistir), `crates/core/src/main.rs` (ligação).
+    - Pronto: trocar o modo pelo menu da bandeja grava `configuracoes.modo_operacao`; um reinício do Núcleo recarrega o modo persistido; a troca continua valendo para os Eventos seguintes em até 1 segundo, sem reiniciar (Req 7.4); o `modo_operacao` inválido ou ausente continua caindo em Normal.
+  - [ ] 3.23 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
 
 ---
 
