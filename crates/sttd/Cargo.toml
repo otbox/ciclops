@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+whisper-rs = "0.16"
 
 [dev-dependencies]
 ciclops-medicao-proc = { path = "../medicao-proc" }
