@@ -214,6 +214,9 @@ fn rotulo_modo(modo: ModoOperacao) -> &'static str {
     }
 }
 
+/// Item de troca de Modo_Operação. `definir` publica o novo modo em memória (Efeitos do
+/// Motor_Eventos veem o valor em até 1 segundo, Req 7.4) e, quando a conexão de persistência
+/// está ligada (Task 3.22), grava `configuracoes.modo_operacao` para o próximo bootstrap.
 fn item_modo(
     modo: ModoOperacao,
     atual: ModoOperacao,
@@ -522,6 +525,7 @@ mod tests {
     use super::*;
     use ksni::menu::MenuItem;
     use ksni::Tray;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn teste_variante_por_gravidade() {
@@ -723,6 +727,53 @@ mod tests {
 
         assert_eq!(memoria_kernel.atual(), ModoOperacao::Silencioso);
         assert_eq!(bandeja.modo_atual, ModoOperacao::Silencioso);
+    }
+
+    #[test]
+    fn teste_acao_modo_do_menu_persiste_e_sobrevive_a_reinicio() {
+        // Banco partilhado entre a conexão de persistência da bandeja e a conexão que
+        // simula um bootstrap fresco (reinício do Núcleo).
+        let uri = "file:ciclops_task322_tray?mode=memory&cache=shared";
+        let mut conn_reinicio = Connection::open(uri).expect("abrir conexão de teste");
+        crate::persistencia::obter_migracoes()
+            .to_latest(&mut conn_reinicio)
+            .expect("aplicar migrações");
+        let conn_persistencia = Connection::open(uri).expect("abrir conexão de persistência");
+
+        let memoria = ModoOperacaoMemoria::bootstrap(&conn_reinicio)
+            .com_persistencia(Arc::new(Mutex::new(conn_persistencia)));
+        let mut bandeja = BandejaCiclops::nova(
+            ResumoMenuBordo {
+                gravidade: None,
+                servicos_com_problema: 0,
+            },
+            ModoOperacao::Normal,
+            memoria.clone(),
+        );
+
+        let menu = bandeja.menu();
+        let item = menu
+            .iter()
+            .find_map(|i| match i {
+                MenuItem::Standard(s) if s.label.contains("Modo: Concentração") => Some(s),
+                _ => None,
+            })
+            .expect("item de troca de modo deve existir");
+        (item.activate)(&mut bandeja);
+
+        // Mesmo efeito de sempre em memória/ícone...
+        assert_eq!(memoria.atual(), ModoOperacao::Concentracao);
+        assert_eq!(bandeja.modo_atual, ModoOperacao::Concentracao);
+        // ...e agora a escolha também está em `configuracoes`.
+        assert_eq!(
+            crate::atencao::carregar_modo_operacao(&conn_reinicio),
+            ModoOperacao::Concentracao
+        );
+        assert_eq!(
+            ModoOperacaoMemoria::bootstrap(&conn_reinicio).atual(),
+            ModoOperacao::Concentracao,
+            "um reinício deve recarregar o modo escolhido no menu"
+        );
     }
 
     #[test]
