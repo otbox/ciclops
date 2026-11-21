@@ -2,29 +2,46 @@
 //!
 //! Nasce via `spawn` do Núcleo (atalho de teclado ou detecção da Palavra_Chave),
 //! conecta ao socket Unix do Núcleo em `$XDG_RUNTIME_DIR/ciclops/core.sock` já no
-//! `main` — antes de abrir a janela — e desenha um único campo de texto com
-//! `egui`/`eframe` (design seções 8.2, 9.1, 9.4 e 13.1). Fecha o processo por
-//! completo ao enviar o comando, cancelar (Esc) ou perder o foco: não fica
-//! nenhum processo residente após o uso.
+//! `main` — antes de abrir a janela — e desenha o campo de texto com
+//! `egui`/`eframe` (design seções 8.2, 9.1, 9.4 e 13.1).
+//!
+//! Ao confirmar uma pergunta, a janela executa o fluxo completo da seção 8.4
+//! (`fluxo_consulta`: fallback por regex primeiro, `nlu-client` só se não casar,
+//! `consultar_estado_estrutural` ao Núcleo e formulação da resposta) e **exibe o
+//! texto resultante nela mesma**, em vez de fechar (Requisitos 5.4/9.3 — Task
+//! 4.11). O texto exibido é exatamente o que seria falado; a entrega falada
+//! (`falar_resposta`) pertence à Task 6.15 e não acontece aqui.
+//!
+//! A janela continua fechando ao cancelar (Esc) ou ao perder o foco, sem
+//! processo residente após o uso (`run_and_return = false`, seção 13.1). O
+//! fluxo roda em thread de fundo para não bloquear a UI durante a espera do IPC
+//! (limite de 5 s) ou do provedor de LLM; o resultado volta por um canal e é
+//! aplicado ao estado da janela no próximo frame.
 //!
 //! Este módulo **não** contém caminho de chamada a LLM: a interpretação e a
-//! formulação da resposta vivem em `decisao.rs`/`fluxo_consulta.rs` (design
-//! seção 8.4). A janela apenas entrega o texto digitado ao Núcleo como uma
-//! mensagem NDJSON `comando_texto` pela conexão aberta ao nascer.
+//! formulação da resposta vivem em `decisao.rs`/`fluxo_consulta.rs`. A janela
+//! apenas entrega o texto digitado ao fluxo e mostra o que ele devolve.
 
-use std::io::{self, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 
-use ciclops_ipc_proto::Mensagem;
+use ciclops_quickbar::configuracao::provedor_nlu_do_ambiente;
+use ciclops_quickbar::fluxo_consulta::{
+    responder_pergunta, ConexaoNucleo, ErroFluxo, RespostaFluxo,
+};
+use ciclops_quickbar::janela::{deve_fechar_por_foco, EstadoJanela, Fase};
 use eframe::egui;
 
 /// Título da janela e do aplicativo nativo.
 const TITULO: &str = "Ciclops — comando rápido";
-/// Dimensões fixas da janela: uma linha de entrada, nada mais.
+/// Dimensões da janela: campo de entrada, status e área da resposta.
 const LARGURA: f32 = 520.0;
-const ALTURA: f32 = 96.0;
+const ALTURA: f32 = 208.0;
+
+/// Resultado do fluxo enviado pela thread de fundo.
+type ResultadoFluxo = Result<RespostaFluxo, ErroFluxo>;
 
 /// Diretório de runtime do XDG. `XDG_RUNTIME_DIR` é a fonte canônica; o
 /// fallback cobre sessões em que a variável não foi exportada (o Núcleo usa o
@@ -56,86 +73,123 @@ fn caminho_socket() -> PathBuf {
     caminho_socket_em(diretorio_runtime())
 }
 
-/// Identificador único para correlacionar pedido e resposta no NDJSON.
-/// Combina PID, nanossegundos desde a época e um contador — sem crate extra.
-fn novo_id() -> String {
-    static SEQUENCIA: AtomicU64 = AtomicU64::new(0);
-
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duracao| duracao.as_nanos())
-        .unwrap_or(0);
-    let sequencia = SEQUENCIA.fetch_add(1, Ordering::Relaxed);
-
-    format!("quickbar-{}-{nanos}-{sequencia}", std::process::id())
-}
-
-/// Monta a mensagem `comando_texto` do catálogo (design seção 8.1).
-fn mensagem_comando(texto: &str, id: &str) -> Mensagem {
-    Mensagem::ComandoTexto {
-        id: id.to_string(),
-        texto: texto.to_string(),
-    }
-}
-
-/// Escreve uma mensagem NDJSON no socket: um objeto JSON por linha, terminado
-/// por `\n` (design seção 8.1).
-fn enviar_mensagem(conexao: &mut UnixStream, mensagem: &Mensagem) -> io::Result<()> {
-    let mut linha = serde_json::to_vec(mensagem)
-        .map_err(|erro| io::Error::new(io::ErrorKind::InvalidData, erro))?;
-    linha.push(b'\n');
-    conexao.write_all(&linha)?;
-    conexao.flush()
-}
-
-/// A janela já teve o foco e agora o perdeu: é o sinal para encerrar.
-fn deve_fechar_por_foco(ja_teve_foco: bool, focado: bool) -> bool {
-    ja_teve_foco && !focado
-}
-
 /// Estado da janela. A conexão é opcional: se o socket ainda não existir (o
-/// Núcleo pode estar iniciando), a janela abre assim mesmo e apenas registra a
-/// falha no stderr — o ciclo de vida da janela não depende do IPC.
+/// Núcleo pode estar iniciando), a janela abre assim mesmo e a consulta cai no
+/// caminho de erro exibido na própria janela — o ciclo de vida da janela não
+/// depende do IPC.
 struct BarraRapida {
-    conexao: Option<UnixStream>,
-    texto: String,
-    campo_focado: bool,
+    /// Conexão NDJSON com o Núcleo, compartilhada com a thread do fluxo.
+    conexao: Arc<Mutex<Option<ConexaoNucleo>>>,
+    /// Conteúdo e fase da interação (lógica pura, testável).
+    estado: EstadoJanela,
+    /// Canal de volta da thread que executa o fluxo.
+    recebedor: Option<Receiver<ResultadoFluxo>>,
+    /// Controle de foco — usado só para decidir o fechamento.
     ja_teve_foco: bool,
+    campo_focado: bool,
 }
 
 impl BarraRapida {
     fn new(conexao: Option<UnixStream>) -> Self {
+        let conexao = conexao.and_then(|fluxo| match ConexaoNucleo::de_stream(fluxo) {
+            Ok(conexao) => Some(conexao),
+            Err(erro) => {
+                eprintln!("ciclops-quickbar: falha ao preparar a conexão: {erro}");
+                None
+            }
+        });
+
         Self {
-            conexao,
-            texto: String::new(),
-            campo_focado: false,
+            conexao: Arc::new(Mutex::new(conexao)),
+            estado: EstadoJanela::nova(),
+            recebedor: None,
             ja_teve_foco: false,
+            campo_focado: false,
         }
     }
 
-    /// Entrega o texto ao Núcleo e descarta a conexão ao sair.
-    fn enviar(&mut self) {
-        let texto = self.texto.trim();
-        if texto.is_empty() {
+    /// Despacha o fluxo da seção 8.4 em segundo plano e guarda o canal de volta.
+    /// A janela permanece aberta; o resultado será exibido no próximo frame.
+    fn enviar(&mut self, ctx: &egui::Context) {
+        let Some(pergunta) = self.estado.iniciar_envio() else {
             return;
-        }
+        };
 
-        match self.conexao.as_mut() {
-            Some(conexao) => {
-                let mensagem = mensagem_comando(texto, &novo_id());
-                if let Err(erro) = enviar_mensagem(conexao, &mensagem) {
-                    eprintln!("ciclops-quickbar: falha ao enviar comando: {erro}");
+        let conexao = Arc::clone(&self.conexao);
+        let (remetente, recebedor) = mpsc::channel();
+        self.recebedor = Some(recebedor);
+
+        std::thread::spawn(move || {
+            let resultado = executar_fluxo(&pergunta, &conexao);
+            let _ = remetente.send(resultado);
+        });
+
+        ctx.request_repaint();
+    }
+
+    /// Coleta o resultado do fluxo, se já chegou, e atualiza a exibição.
+    fn coletar_resultado(&mut self, ctx: &egui::Context) {
+        let Some(recebedor) = &self.recebedor else {
+            return;
+        };
+
+        let resultado = match recebedor.try_recv() {
+            Ok(resultado) => Some(resultado),
+            // Enquanto espera, pede outro frame para voltar a consultar o canal.
+            Err(mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint();
+                None
+            }
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(ErroFluxo::Protocolo(
+                "o fluxo terminou sem devolver uma resposta".to_string(),
+            ))),
+        };
+
+        if let Some(resultado) = resultado {
+            self.recebedor = None;
+            match resultado {
+                Ok(resposta) => self.estado.exibir(resposta),
+                Err(erro) => {
+                    eprintln!("ciclops-quickbar: falha no fluxo de consulta: {erro}");
+                    self.estado
+                        .exibir_erro(format!("não foi possível consultar o Núcleo: {erro}"));
                 }
             }
-            None => eprintln!("ciclops-quickbar: sem conexão com o Núcleo; comando descartado"),
         }
     }
 }
 
+/// Executa o fluxo completo na thread de fundo. O runtime local existe só para
+/// dirigir as chamadas assíncronas do `nlu-client`; o roteamento IPC usa a
+/// conexão já aberta ao nascer (design seção 8.2).
+fn executar_fluxo(
+    pergunta: &str,
+    conexao: &Mutex<Option<ConexaoNucleo>>,
+) -> ResultadoFluxo {
+    let mut guarda = conexao
+        .lock()
+        .map_err(|_| ErroFluxo::Protocolo("a conexão com o Núcleo está em uso".to_string()))?;
+    let conexao = guarda
+        .as_mut()
+        .ok_or_else(|| ErroFluxo::Protocolo("sem conexão com o Núcleo".to_string()))?;
+
+    let provedor = provedor_nlu_do_ambiente();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|erro| {
+            ErroFluxo::Protocolo(format!("falha ao iniciar o runtime do cliente: {erro}"))
+        })?;
+
+    runtime.block_on(responder_pergunta(pergunta, conexao, provedor.as_ref()))
+}
+
 impl eframe::App for BarraRapida {
-    /// Decisões de entrada e encerramento ficam em `logic` (eframe 0.37), que
-    /// roda antes de `ui` e também quando a janela está oculta.
+    /// Decisões de entrada, resultado e encerramento ficam em `logic` (eframe
+    /// 0.37), que roda antes de `ui` e também quando a janela está oculta.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.coletar_resultado(ctx);
+
         let enter = ctx.input(|entrada| entrada.key_pressed(egui::Key::Enter));
         let esc = ctx.input(|entrada| entrada.key_pressed(egui::Key::Escape));
         let focado = ctx.input(|entrada| entrada.viewport().focused.unwrap_or(entrada.focused));
@@ -143,28 +197,53 @@ impl eframe::App for BarraRapida {
             self.ja_teve_foco = true;
         }
 
-        if enter || esc || deve_fechar_por_foco(self.ja_teve_foco, focado) {
-            if enter {
-                self.enviar();
-            }
-            // Fecha a janela; `run_and_return = false` garante que o processo
-            // termina junto, sem ficar residente (design seção 13.1).
+        if enter && self.estado.fase == Fase::Entrada {
+            self.enviar(ctx);
+            return;
+        }
+
+        // Enviar NÃO fecha: a resposta aparece na mesma janela. Fecham só o
+        // cancelar (Esc) e a perda de foco (design seção 8.2 / Task 4.11).
+        if esc || deve_fechar_por_foco(self.ja_teve_foco, focado) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(12.0);
+            ui.vertical(|ui| {
+                ui.add_space(10.0);
+
                 let campo = ui.add(
-                    egui::TextEdit::singleline(&mut self.texto)
-                        .hint_text("Digite um comando e pressione Enter (Esc para cancelar)")
-                        .desired_width(LARGURA - 48.0),
+                    egui::TextEdit::singleline(&mut self.estado.pergunta)
+                        .hint_text("Digite uma pergunta e pressione Enter (Esc para cancelar)")
+                        .desired_width(LARGURA - 48.0)
+                        .interactive(self.estado.fase == Fase::Entrada),
                 );
-                if !self.campo_focado {
+                if !self.campo_focado && self.estado.fase == Fase::Entrada {
                     campo.request_focus();
                     self.campo_focado = true;
+                }
+
+                match self.estado.fase {
+                    Fase::Aguardando => {
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("consultando o Núcleo…").weak());
+                    }
+                    Fase::Resposta => {
+                        ui.add_space(8.0);
+                        let resposta = self.estado.resposta.clone();
+                        egui::ScrollArea::vertical()
+                            .max_height(84.0)
+                            .show(ui, |ui| {
+                                ui.label(&resposta);
+                            });
+                        if ui.button("Nova pergunta").clicked() {
+                            self.estado.nova_pergunta();
+                            self.campo_focado = false;
+                        }
+                    }
+                    Fase::Entrada => {}
                 }
             });
         });
@@ -201,8 +280,6 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use std::io::Read;
-    use std::os::unix::net::UnixListener;
 
     #[test]
     fn caminho_do_socket_usa_xdg_runtime_dir() {
@@ -213,71 +290,11 @@ mod testes {
     }
 
     #[test]
-    fn mensagem_comando_tem_tipo_e_id() {
-        let mensagem = mensagem_comando("qual é o estado do nginx?", "req-1");
-        let json = serde_json::to_string(&mensagem).expect("serializa a mensagem");
-        let valor: serde_json::Value = serde_json::from_str(&json).expect("JSON válido");
-        assert_eq!(valor["tipo"].as_str(), Some("comando_texto"));
-        assert_eq!(valor["id"].as_str(), Some("req-1"));
-        assert_eq!(
-            valor["texto"].as_str(),
-            Some("qual é o estado do nginx?")
-        );
-        assert_eq!(mensagem, Mensagem::ComandoTexto {
-            id: "req-1".to_string(),
-            texto: "qual é o estado do nginx?".to_string(),
-        });
-    }
-
-    #[test]
-    fn envia_uma_linha_ndjson_pelo_socket() {
-        let diretorio = std::env::temp_dir().join(format!(
-            "ciclops-quickbar-teste-{}-{}",
-            std::process::id(),
-            novo_id()
-        ));
-        let caminho = caminho_socket_em(&diretorio);
-        std::fs::create_dir_all(caminho.parent().expect("o caminho tem pai"))
-            .expect("cria diretório temporário");
-        let _ = std::fs::remove_file(&caminho);
-
-        let listener = UnixListener::bind(&caminho).expect("bind no socket de teste");
-        let mut cliente = UnixStream::connect(&caminho).expect("conecta ao socket de teste");
-        let (mut servidor, _) = listener.accept().expect("aceita a conexão");
-
-        enviar_comando_no(&mut cliente, "estado do nginx").expect("envia o comando");
-
-        let mut buffer = [0_u8; 2048];
-        let lidos = servidor.read(&mut buffer).expect("lê o comando");
-        let recebido = std::str::from_utf8(&buffer[..lidos]).expect("UTF-8");
-        assert!(recebido.ends_with('\n'), "mensagem não é NDJSON: {recebido}");
-
-        let mensagem: Mensagem =
-            serde_json::from_str(recebido.trim()).expect("desserializa a mensagem");
-        match mensagem {
-            Mensagem::ComandoTexto { id, texto } => {
-                assert_eq!(texto, "estado do nginx");
-                assert!(id.starts_with("quickbar-"), "id inesperado: {id}");
-            }
-            outra => panic!("mensagem inesperada: {outra:?}"),
-        }
-
-        drop(listener);
-        std::fs::remove_file(&caminho).ok();
-        std::fs::remove_dir(&diretorio).ok();
-    }
-
-    /// Caminho de envio usado pelo teste (evita depender de `self.conexao`).
-    fn enviar_comando_no(conexao: &mut UnixStream, texto: &str) -> io::Result<()> {
-        enviar_mensagem(conexao, &mensagem_comando(texto, &novo_id()))
-    }
-
-    #[test]
-    fn fecha_por_perda_de_foco_so_depois_de_ter_foco() {
-        assert!(!deve_fechar_por_foco(false, false));
-        assert!(!deve_fechar_por_foco(false, true));
-        assert!(!deve_fechar_por_foco(true, true));
-        assert!(deve_fechar_por_foco(true, false));
+    fn sem_conexao_a_janela_abre_em_entrada() {
+        let janela = BarraRapida::new(None);
+        assert_eq!(janela.estado.fase, Fase::Entrada);
+        assert_eq!(janela.estado.texto_exibido(), "");
+        assert!(janela.recebedor.is_none());
     }
 
     #[test]
