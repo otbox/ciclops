@@ -6,6 +6,10 @@
 //! qualquer caminho que mantenha o processo vivo com a janela fechada
 //! (Requisito 14.7 — "zero custo com a janela fechada").
 //!
+//! O caminho do socket **não** é calculado aqui: vem de `ciclops_ipc_proto::caminho_socket`,
+//! a regra canônica compartilhada com o Núcleo e o quickbar (design seção 8.1,
+//! Task 4.13), para que os três procurem o socket no mesmo lugar.
+//!
 //! A ausência de bandeja é explícita no `tauri.conf.json` (`trayIcon: null`) e
 //! nenhum `TrayIcon` é criado no código. No fechamento da janela, o evento
 //! `WindowEvent::Destroyed` dispara `app.exit(0)`, garantindo a saída do
@@ -13,8 +17,8 @@
 //! janela — o que não acontece aqui.
 
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
 
+use ciclops_ipc_proto::caminho_socket;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 /// Conexão NDJSON com o Núcleo, mantida viva enquanto a janela está aberta.
@@ -22,36 +26,6 @@ use tauri::{Manager, RunEvent, WindowEvent};
 /// aberto (e derrubá-lo quando o processo sai).
 struct ConexaoNucleo {
     _fluxo: Option<UnixStream>,
-}
-
-/// Diretório de runtime do XDG. `XDG_RUNTIME_DIR` é a fonte canônica; o
-/// fallback cobre sessões em que a variável não foi exportada (o Núcleo usa o
-/// mesmo diretório para criar `ciclops/core.sock`). Espelha o `ciclops-quickbar`.
-fn diretorio_runtime() -> PathBuf {
-    if let Some(diretorio) = std::env::var_os("XDG_RUNTIME_DIR") {
-        return PathBuf::from(diretorio);
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if let Ok(metadados) = std::fs::metadata("/proc/self") {
-            return PathBuf::from(format!("/run/user/{}", metadados.uid()));
-        }
-    }
-
-    PathBuf::from("/tmp")
-}
-
-/// Monta o caminho do socket a partir de uma base — separado para ser testável
-/// sem mexer em variáveis de ambiente de processos de teste paralelos.
-fn caminho_socket_em(base: impl AsRef<Path>) -> PathBuf {
-    base.as_ref().join("ciclops").join("core.sock")
-}
-
-/// Caminho do socket Unix do Núcleo (design seção 8.1).
-fn caminho_socket() -> PathBuf {
-    caminho_socket_em(diretorio_runtime())
 }
 
 fn main() {
@@ -97,11 +71,30 @@ mod testes {
     const CONFIG: &str = include_str!("../tauri.conf.json");
     const FRONTEND: &str = include_str!("../../dist/index.html");
 
+    /// O Console procura o socket exatamente onde o Núcleo o cria: a regra de
+    /// caminho é a canônica de `ciclops-ipc-proto`, a mesma função usada pelo
+    /// Núcleo (`ciclops_core::ipc::servidor::caminho_socket`) e pelo quickbar
+    /// (design seção 8.1, Task 4.13).
     #[test]
-    fn caminho_do_socket_usa_xdg_runtime_dir() {
+    fn o_console_procura_o_socket_no_mesmo_lugar_do_nucleo() {
+        assert_eq!(caminho_socket(), ciclops_ipc_proto::caminho_socket());
+    }
+
+    /// Caminho canônico e fallback (sem `XDG_RUNTIME_DIR`) da regra compartilhada:
+    /// o Console herda os dois da mesma função do Núcleo.
+    #[test]
+    fn a_regra_de_caminho_do_console_e_a_do_ipc_proto() {
         assert_eq!(
-            caminho_socket_em("/run/user/1000"),
-            PathBuf::from("/run/user/1000/ciclops/core.sock")
+            ciclops_ipc_proto::caminho_socket_em(
+                ciclops_ipc_proto::diretorio_runtime_de(Some(std::ffi::OsStr::new(
+                    "/run/user/1000"
+                )))
+            ),
+            std::path::PathBuf::from("/run/user/1000/ciclops/core.sock")
+        );
+        assert_eq!(
+            ciclops_ipc_proto::caminho_socket_em(ciclops_ipc_proto::diretorio_runtime_de(None)),
+            std::env::temp_dir().join("ciclops").join("core.sock")
         );
     }
 

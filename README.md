@@ -194,6 +194,8 @@ systemctl --user is-active ciclops-core
 
 Na inicialização, procure por `Resumo inicial do Estado_Ambiente pronto`, `Serviço D-Bus org.ciclops.Core registrado em /org/ciclops/Core`, `Servidor do socket Unix do IPC iniciado` (o socket fica em `$XDG_RUNTIME_DIR/ciclops/core.sock`) e `Job diário de compactação do Registro_Eventos iniciado`. Cada compactação registra `Compactação diária do Registro_Eventos executada`.
 
+O caminho do socket tem **uma** regra só, em `ciclops-ipc-proto` (`caminho_socket`), usada pelo Núcleo, pelo quickbar e pelo Console — assim os três procuram o socket no mesmo lugar. A regra é `$XDG_RUNTIME_DIR/ciclops/core.sock`; quando `XDG_RUNTIME_DIR` não está definida (ou está vazia), o fallback é o diretório temporário (`$TMPDIR`, ou `/tmp`), o que mantém o IPC acessível em shells de desenvolvimento fora da sessão gráfica.
+
 ### Estado implementado nesta base
 
 Para não confundir o plano com o que realmente está disponível:

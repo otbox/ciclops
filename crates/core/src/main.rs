@@ -4,7 +4,7 @@ use ciclops_core::eventos::motor::{EfeitosMotor, FalaNula};
 use ciclops_core::eventos::{EstadoAmbiente, MotorEventos, VerificadorInicial, CAPACIDADE_CANAL};
 use ciclops_core::ipc::consultas::Consultas;
 use ciclops_core::ipc::servidor::{
-    caminho_socket_padrao, ProcessadorDominio, ProcessadorMensagens, ServidorIpc,
+    caminho_socket, ProcessadorDominio, ProcessadorMensagens, ServidorIpc,
 };
 use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
@@ -142,14 +142,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         // tarefa 4.3, usando a conexão partilhada. Esse handler apenas lê
         // `servicos_monitorados`/`estado_servico`: o único escritor de
         // `eventos`/`alertas` continua sendo o Motor_Eventos (design seção 5.1).
-        let caminho_socket = caminho_socket_padrao();
-        let servidor_ipc = ServidorIpc::bind(&caminho_socket)?;
+        // O caminho vem de `ciclops-ipc-proto` — a mesma regra usada pelo quickbar
+        // e pelo Console (Task 4.13).
+        let caminho = caminho_socket();
+        let servidor_ipc = ServidorIpc::bind(&caminho)?;
         let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::new(
             Consultas::new(conn_arc.clone()),
         ));
         let tarefa_ipc = tokio::spawn(servidor_ipc.aceitar_conexoes(processador));
         info!(
-            caminho = %caminho_socket.display(),
+            caminho = %caminho.display(),
             "Servidor do socket Unix do IPC iniciado"
         );
 
@@ -196,7 +198,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         drop(_conexao_dbus);
         tarefa_ipc.abort();
         tarefa_retencao.abort();
-        let _ = std::fs::remove_file(&caminho_socket);
+        let _ = std::fs::remove_file(&caminho);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
         }
