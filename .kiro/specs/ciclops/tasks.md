@@ -533,7 +533,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Design: seção 3.2 ("o critério correto... é `cargo tree -p ciclops-core` nunca listar `nlu-client` nem nenhum SDK de provedor de LLM").
     - Arquivos: script de CI ou teste que executa `cargo tree -p ciclops-core` e falha se a saída contiver `nlu-client`, `async-openai`, `ollama-rs` ou qualquer dependência equivalente.
     - Pronto: o comando roda como parte da suíte de testes (não só uma checagem manual) e falha de forma explícita se alguma tarefa futura introduzir a dependência proibida por engano.
-  - [ ] 7.11 Checkpoint final — garantir que todos os testes passam; revisar a cobertura dos 18 Requisitos de requirements.md contra as tarefas executadas; perguntar ao usuário se houver dúvida.
+  - [ ] 7.12 Tornar a checagem estrutural de dependências rápida (uma resolução por execução)
+    - Requisito: 16.1, 16.2 (a garantia estrutural continua valendo — o que muda é o custo de verificar).
+    - Design: seção 3.2 (o critério `cargo tree -p ciclops-core` nunca listar `nlu-client` nem SDK de LLM), seção 15 (linha "Persistência").
+    - Origem: tarefa acrescentada durante a execução — o agente da Task 8.4 mediu que a suíte padrão ficou em ~270 s, dos quais **~129 s vêm do teste `estrutura_dependencias` (Task 7.10)**: ele invoca `cargo tree` uma vez por teste, e cada invocação resolve o grafo inteiro do workspace (com `whisper.cpp`, `tauri` e `eframe` no meio). São ~25 s por invocação × 5.
+    - Arquivos: `crates/core/tests/estrutura_dependencias.rs`.
+    - Pronto: a saída de `cargo tree` por pacote é resolvida **uma única vez** por execução do teste (memoizada com `OnceLock`, ou os testes são fundidos em um único caso que consulta os dois pacotes), preservando **todas** as asserções: o core sem `nlu-client`/SDK de LLM nem `candle`/`half`/`rand_distr`, o `reqwest` permitido como cliente HTTP genérico, o `ciclops-nlu-client` presente no quickbar, e o core sem depender de `quickbar`/`console`. A checagem continua falhando de forma explícita e nomeando o pacote proibido. O tempo da suíte padrão cai de ~270 s para a faixa de ~140 s, e a execução isolada do teste (`cargo test -p ciclops-core --test estrutura_dependencias`) deixa de custar minutos.
+  - [ ] 7.13 Checkpoint final — garantir que todos os testes passam; revisar a cobertura dos 18 Requisitos de requirements.md contra as tarefas executadas; perguntar ao usuário se houver dúvida.
 
 ---
 
