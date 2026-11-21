@@ -24,6 +24,26 @@
 //! - `CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=<n>` — intervalo entre amostras (padrão 30).
 //!
 //! Exemplo: `CICLOPS_TESTE_RSS_SEGUNDOS=60 CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=10 cargo test -p ciclops-core --test desempenho_repouso`.
+//!
+//! # Execução: fora da suíte padrão
+//!
+//! Por medir 10 minutos contínuos de RSS real, o teste longo é marcado com `#[ignore]` e
+//! **não** roda no `cargo test --workspace` do dia a dia. A janela e o intervalo padrão
+//! continuam sendo, respectivamente, 600 s e 30 s — o `#[ignore]` apenas o tira da suíte
+//! padrão, sem encurtar ou aproximar a medição.
+//!
+//! Um único comando roda toda a suíte de desempenho (sem acesso de rede), incluindo os
+//! testes ignorados:
+//!
+//! ```text
+//! scripts/suite_desempenho.sh
+//! ```
+//!
+//! Para um smoke test curto, exporte as variáveis acima antes de chamá-lo:
+//!
+//! ```text
+//! CICLOPS_TESTE_RSS_SEGUNDOS=30 CICLOPS_TESTE_RSS_INTERVALO_SEGUNDOS=10 scripts/suite_desempenho.sh
+//! ```
 
 use ciclops_core::ipc::servidor::caminho_socket_em;
 use ciclops_medicao_proc::ler_rss_kib;
@@ -215,6 +235,7 @@ fn aguardar_prontidao(nucleo: &mut NucleoMedido) {
 }
 
 #[test]
+#[ignore = "mede 10 minutos de RSS real — rode com a suíte de desempenho: scripts/suite_desempenho.sh"]
 fn rss_em_repouso_sem_voz_nao_excede_25_mib_por_10_minutos() {
     let (janela, intervalo) = configuracao();
     let intervalo_segundos = intervalo.as_secs();
@@ -298,7 +319,14 @@ fn rss_em_repouso_sem_voz_nao_excede_25_mib_por_10_minutos() {
 
 #[cfg(test)]
 mod testes_configuracao {
-    use super::interpretar_segundos;
+    use super::{interpretar_segundos, INTERVALO_PADRAO_SEGUNDOS, JANELA_PADRAO_SEGUNDOS};
+
+    #[test]
+    fn constantes_de_padrao_seguem_o_design() {
+        // P16 / design seção 10.1: 10 min de janela e 30 s de amostragem — não encurtar.
+        assert_eq!(JANELA_PADRAO_SEGUNDOS, 10 * 60);
+        assert_eq!(INTERVALO_PADRAO_SEGUNDOS, 30);
+    }
 
     #[test]
     fn padrao_e_usado_quando_variavel_ausente() {
