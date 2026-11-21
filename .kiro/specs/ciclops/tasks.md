@@ -576,3 +576,53 @@ Pedido explícito do Usuário, registrado durante a execução do MVP: o Ciclops
 - Um plugin não escreve em `eventos`/`alertas` nem em `configuracoes` diretamente: passa pelo Núcleo (seção 5.1).
 - Nenhuma permissão é concedida a um plugin sem que o Usuário a habilite explicitamente (mesmo modelo de `integracoes_habilitadas` e das permissões do Coletor, seção 7).
 - O custo de repouso do Núcleo (Requisito 14.1/14.2) não pode crescer por causa de plugins carregados — a fase futura deve decidir e documentar esse orçamento.
+
+---
+
+## Grupo 10: Presença sobreposta "estilo JARVIS" (fase futura — NÃO faz parte desta execução)
+
+Pedido do Usuário, registrado durante a execução do MVP: um **elemento flutuante no canto da tela**, pequeno, com **animação de fala e de processamento**, que traga **os avisos e notificações do próprio Ciclops** e funcione como **assistente sobreposto à tela**; e, **via plugins**, que possa **ler a tela** e **conectar a MCPs** de programação e outros programas.
+
+Este grupo **não é executado agora**. Ele documenta o caminho, porque a ideia **contradiz decisões já aprovadas** e precisa de revisão explícita antes de existir:
+
+- **Requisito 17.1** ("SHALL NOT exibir avatar, personagem ou rosto animado") e o **Fora de Escopo** do `requirements.md` (linha 92) excluem hoje avatar/personagem.
+- O `design.md` §16 ("Fora de escopo deste design") lista "avatar/personagem visual" como excluído.
+- O `design.md` §16 exige que a decisão final seja registrada **com a razão** — logo, a entrada precisa dizer o que muda e por quê.
+- O orçamento de repouso (Requisito 14.1: ≤ 25 MiB sem voz; 14.2: ≤ 150 MiB com wake word) e o Plano B do quickbar (≤ 40 MiB, §13.1) são apertados: uma presença **sempre visível** é, por definição, um custo de repouso que o MVP não tem.
+
+### Tasks (para a fase futura)
+
+- [ ] 10.1 Decidir a revisão do requisito e o formato da presença sobreposta
+  - Requisito: escreve o novo critério (Requisito 19, ou revisão do 17.1) — decide se o Requisito 17.1 continua valendo **para o ícone da bandeja** (um painel, um ícone) e se passa a valer apenas para o **elemento flutuante** (que, segundo a decisão do Usuário, é geométrico/abstrato e não um rosto), ou se o 17.1 é relaxado de todo.
+  - Design: seção a criar, com a mesma estrutura das decisões existentes (alternativas consideradas, custo medido, escolha final).
+  - Pronto: o texto do requisito e o do design dizem **exatamente** o que é permitido e o que não é, sem "avatar" ambíguo; a justificativa da mudança (o Usuário quer um assistente presente) fica registrada.
+- [ ] 10.2 Implementar o processo da presença sobreposta (elemento flutuante no canto)
+  - Requisito: base para os demais; Requisito 14.1/14.2 (o custo em repouso entra no orçamento).
+  - Design: seção a criar — janela always-on-top, sem tomar foco, ancorada no canto, SQLite-free; e a decisão de **dentro do núcleo** (overlay do próprio processo) vs. **processo separado** vs. **aproveitar o Plano B do quickbar** (que já é um processo residente com orçamento de ≤ 40 MiB — a opção mais barata em background, coerente com a decisão tomada para a wake word).
+  - Pronto: o elemento flutuante aparece no canto com a geometria definida, não rouba o foco do teclado, e o custo medido de RAM/CPU em repouso está **dentro do orçamento aprovado** e registrado na seção 10 do design.
+- [ ] 10.3 Canal de avisos próprio da presença sobreposta
+  - Requisito: exibe os avisos do Ciclops além (ou em vez) das notificações do desktop.
+  - Design: seção a criar + seção 5.2 (as ações `AcoesEmitir` que a presença reage: `notificacao_visual`, `resposta_falada`, `recuperacao`).
+  - Pronto: um Evento Crítico chega à presença sobreposta com prioridade sobre um Relevante; a hierarquia e o tempo de vida de cada aviso na tela são definidos e testados; as notificações do desktop (Req 8) continuam funcionando — a presença é um canal **adicional**, não uma substituição silenciosa.
+- [ ] 10.4 Animação de fala e de processamento ligada à fala real
+  - Requisito: sincronia a animação com a Resposta_Falada.
+  - Design: seção 6.5 (a fila `espeak-ng`) — a fila passa a emitir eventos de início e fim de fala; a presença reage a eles, sem cronometrar nem adivinhar.
+  - Pronto: ao falar, a presença mostra a animação de fala; ao término, volta ao estado ocioso; um Evento sem fala mostra a animação de "processando" apenas enquanto houver trabalho pendente.
+- [ ] 10.5 Leitura de tela como capacidade de plugin (com privacidade explícita)
+  - Requisito: o Usuário Citedor cit. Plugin que **lê a tela**.
+  - Design: seção a criar; Requisito 16 (o caminho de decisão de Alerta nunca depende de rede nem de LLM — a leitura de tela é uma **capacidade de plugin**, jamais parte do caminho de alerta).
+  - Pronto: a leitura de tela é **opt-in por plugin e por sessão**, nunca habilitada por padrão, com registro em log de cada leitura e um interruptor explícito no Console; um plugin que tries ler a tela sem autorização é recusado e registrado.
+- [ ] 10.6 Ponte MCP para ferramentas de programação
+  - Requisito: expor o estado do ambiente e as ações do Ciclops a agentes externos via MCP.
+  - Design: seção a criar; seção 8.4 (o LLM é sempre do lado do cliente — a ponte MCP também deve ser, para não introduzir dependência de rede no Núcleo).
+  - Pronto: o Ciclops expõe (ou consome) via MCP o estado do ambiente, o histórico de Eventos e as ações permitidas; **o Núcleo não ganha cliente de rede por causa disso** (`cargo tree -p ciclops-core` continua sem SDK de LLM/MCP); a ponte roda no processo cliente, como o `nlu-client`.
+- [ ] 10.7 Testes, orçamento e documentação da fase
+  - Requisito: Requisito 14 (orçamento), 16 (garantia estrutural), 17 (presença).
+  - Design: seção 15 (novas linhas de testabilidade) e seção 10 (orçamento).
+  - Pronto: testes cobrem a prioridade dos avisos, a sincronia da animação com a fala, a recusa da leitura de tela sem autorização, e o consumo do MCP; o custo em repouso da presença sobreposta está medido e dentro do teto; o README documenta como habilitar/desabilitar cada capacidade.
+
+### Restrições que a fase futura deve respeitar
+
+- O caminho de decisão de Alerta continua **inteiramente no Núcleo, sem rede e sem LLM** (Requisito 16) — nenhuma capacidade de plugin pode entrar nesse caminho.
+- Nenhuma leitura de tela ocorre sem autorização explícita e registrada.
+- O custo de repouso é medido antes da implementação, não depois (a lição da wake word: a decisão veio cedo e evitou retrabalho).
