@@ -10,7 +10,9 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
+use crate::atencao::ModoOperacaoMemoria;
 use crate::ipc::consultas::Consultas;
+use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -63,36 +65,51 @@ pub trait ProcessadorMensagens: Send + Sync {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem>;
 }
 
-/// Processador usado no bootstrap: o transporte e o tratamento de erros de protocolo já
-/// funcionam, mas os handlers de domínio ainda não existem (tarefa 4.3).
-pub struct ProcessadorPadrao;
-
-#[async_trait]
-impl ProcessadorMensagens for ProcessadorPadrao {
-    async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
-        debug!(
-            ?mensagem,
-            "Mensagem IPC válida recebida (sem handler de domínio)"
-        );
-        Vec::new()
-    }
-}
-
 /// Processador de domínio usado no bootstrap do Núcleo.
 ///
 /// Encaminha `consultar_estado_estrutural` ao handler da tarefa 4.3, que **apenas lê**
 /// `servicos_monitorados`/`estado_servico` (nunca toca em `eventos`/`alertas`, cujo
-/// único escritor é o `Motor_Eventos`). As demais mensagens mantêm o comportamento de
-/// log do [`ProcessadorPadrao`].
+/// único escritor é o `Motor_Eventos`). Também encaminha `falar_resposta` ao handler
+/// da tarefa 4.10: o Núcleo consulta o `Modo_Operação` vigente e, se a voz estiver
+/// habilitada e o modo não suprimir, registra o efeito de fala no coletor. O cliente
+/// nunca decide o modo, e nenhum `Evento`, `Alerta` ou notificação visual é criado.
+/// As demais mensagens apenas geram um `debug!` e não produzem resposta.
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    modo: ModoOperacaoMemoria,
+    voz_habilitada: bool,
+    falas: ColetorEfeitosFalso,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
-    /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
+    /// SQLite compartilhada (a mesma injetada no resto do Núcleo). O modo começa em
+    /// `Normal` e a voz habilitada; o efeito de fala é registrado num coletor falso
+    /// até a fila real de `espeak-ng` existir (tarefas 6.12/6.15).
     pub fn new(consultas: Consultas) -> Self {
-        Self { consultas }
+        Self::com_configuracao(
+            consultas,
+            ModoOperacaoMemoria::new(),
+            true,
+            ColetorEfeitosFalso::new(),
+        )
+    }
+
+    /// Variante que injeta o `Modo_Operação` compartilhado com o resto do Núcleo, o
+    /// estado da voz e o coletor de efeitos de fala. Útil no bootstrap real e nos
+    /// testes de integração que inspecionam os efeitos produzidos pelo socket.
+    pub fn com_configuracao(
+        consultas: Consultas,
+        modo: ModoOperacaoMemoria,
+        voz_habilitada: bool,
+        falas: ColetorEfeitosFalso,
+    ) -> Self {
+        Self {
+            consultas,
+            modo,
+            voz_habilitada,
+            falas,
+        }
     }
 }
 
@@ -101,6 +118,17 @@ impl ProcessadorMensagens for ProcessadorDominio {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
         match &mensagem {
             Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+            Mensagem::FalarResposta { .. } => {
+                // A decisão permanece no Núcleo: o handler lê o modo vigente e a
+                // flag de voz. Nenhuma resposta é enviada ao cliente — o efeito de
+                // fala é registrado no coletor até a fila real existir.
+                if let Some(efeito) =
+                    tratar_falar_resposta(&mensagem, &self.modo, self.voz_habilitada)
+                {
+                    self.falas.registrar(efeito);
+                }
+                Vec::new()
+            }
             _ => {
                 debug!(
                     ?mensagem,

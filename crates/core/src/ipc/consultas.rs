@@ -145,45 +145,6 @@ pub fn consultar_estado_estrutural_mensagem(conn: &Connection, mensagem: &Mensag
     }
 }
 
-/// Alias histórico/alternativo do handler (mesma semântica).
-pub fn handle(conn: &Connection, mensagem: &Mensagem) -> Mensagem {
-    consultar_estado_estrutural_mensagem(conn, mensagem)
-}
-
-/// Alias alternativo.
-pub fn tratar(conn: &Connection, mensagem: &Mensagem) -> Mensagem {
-    consultar_estado_estrutural_mensagem(conn, mensagem)
-}
-
-/// Forma usada pelo servidor: devolve um vetor de respostas (0 ou 1 mensagem).
-pub fn processar(conn: &Connection, mensagem: &Mensagem) -> Vec<Mensagem> {
-    match mensagem {
-        Mensagem::ConsultarEstadoEstrutural { .. } => {
-            vec![consultar_estado_estrutural_mensagem(conn, mensagem)]
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// Variante que aceita uma conexão protegida por `Mutex`.
-pub fn consultar_estado_estrutural_arc(
-    conn: &Arc<Mutex<Connection>>,
-    id: impl AsRef<str>,
-    filtro: &FiltroEstadoEstrutural,
-) -> Mensagem {
-    let guard = conn.lock().unwrap();
-    consultar_estado_estrutural(&guard, id, filtro)
-}
-
-/// Variante com `Mutex` e pedido em forma de `Mensagem`.
-pub fn consultar_estado_estrutural_mensagem_arc(
-    conn: &Arc<Mutex<Connection>>,
-    mensagem: &Mensagem,
-) -> Mensagem {
-    let guard = conn.lock().unwrap();
-    consultar_estado_estrutural_mensagem(&guard, mensagem)
-}
-
 fn id_de_mensagem(mensagem: &Mensagem) -> &str {
     match mensagem {
         Mensagem::ComandoTexto { id, .. }
@@ -217,47 +178,18 @@ impl Consultas {
         }
     }
 
-    pub fn conexao(&self) -> Arc<Mutex<Connection>> {
-        self.conn.clone()
-    }
-
-    pub fn consultar(
-        &self,
-        id: impl AsRef<str>,
-        filtro: &FiltroEstadoEstrutural,
-    ) -> Mensagem {
-        consultar_estado_estrutural_arc(&self.conn, id, filtro)
-    }
-
-    pub fn consultar_estado_estrutural(
-        &self,
-        id: impl AsRef<str>,
-        filtro: &FiltroEstadoEstrutural,
-    ) -> Mensagem {
-        self.consultar(id, filtro)
-    }
-
-    pub fn processar_mensagem(&self, mensagem: &Mensagem) -> Mensagem {
-        consultar_estado_estrutural_mensagem_arc(&self.conn, mensagem)
-    }
-
+    /// Forma usada pelo servidor: devolve um vetor de respostas (0 ou 1 mensagem).
+    /// Só o pedido de consulta gera resposta; demais mensagens não são tratadas aqui.
     pub fn processar(&self, mensagem: &Mensagem) -> Vec<Mensagem> {
-        let resposta = self.processar_mensagem(mensagem);
-        // Só devolve resposta para o pedido de consulta; demais mensagens não geram
-        // resposta neste handler.
         match mensagem {
-            Mensagem::ConsultarEstadoEstrutural { .. } => vec![resposta],
+            Mensagem::ConsultarEstadoEstrutural { .. } => {
+                let guard = self.conn.lock().unwrap();
+                vec![consultar_estado_estrutural_mensagem(&guard, mensagem)]
+            }
             _ => Vec::new(),
         }
     }
 }
-
-// Aliases de nomes possíveis esperados por testes/integração.
-pub type ProcessadorConsultas = Consultas;
-pub type HandlerConsultas = Consultas;
-pub type ManipuladorConsultas = Consultas;
-pub type ConsultasHandler = Consultas;
-pub type EstadoEstruturalHandler = Consultas;
 
 // Reexporta o tipo de filtro para conveniência.
 pub use ciclops_ipc_proto::FiltroEstadoEstrutural as Filtro;
