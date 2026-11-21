@@ -54,6 +54,43 @@ pub fn registrar_evento(
     resultado: &ResultadoColeta,
     tipo_evento: &str,
 ) -> rusqlite::Result<Evento> {
+    let dados_brutos_json = serde_json::to_string(&resultado.resultado)
+        .map_err(|erro| rusqlite::Error::ToSqlConversionFailure(Box::new(erro)))?;
+
+    inserir_evento(
+        conn,
+        Some(resultado.servico_id),
+        resultado.tipo_verificacao,
+        &dados_brutos_json,
+        tipo_evento,
+    )
+}
+
+/// Registra um Evento **sem Serviço_Monitorado associado** (`servico_id` NULL — design seção 9.2),
+/// como o de tempo esgotado da Janela_Escuta (Req 5.5).
+///
+/// Usa exatamente o mesmo caminho de persistência de [`registrar_evento`] — a função interna
+/// [`inserir_evento`]: severidade lida de `config_tipo_evento.severidade_padrao`, `gerou_alerta = 0`,
+/// linha append-only em `eventos`. Não é um canal à parte: é o mesmo `Evento` de sempre, apenas sem
+/// serviço (o que o design prevê para eventos de voz). Sendo Informativo, nunca notifica (Req 6.1).
+pub fn registrar_evento_sem_servico(
+    conn: &Connection,
+    coletor_tipo: &str,
+    dados_brutos_json: &str,
+    tipo_evento: &str,
+) -> rusqlite::Result<Evento> {
+    inserir_evento(conn, None, coletor_tipo, dados_brutos_json, tipo_evento)
+}
+
+/// Nó `LOG` comum a todo Evento: grava em `eventos` e devolve a linha com o `id` atribuído.
+/// `servico_id = None` é o caso dos Eventos de voz, que não têm Serviço_Monitorado (design §9.2).
+fn inserir_evento(
+    conn: &Connection,
+    servico_id: Option<i64>,
+    coletor_tipo: &str,
+    dados_brutos_json: &str,
+    tipo_evento: &str,
+) -> rusqlite::Result<Evento> {
     let severidade_padrao: String = conn.query_row(
         "SELECT severidade_padrao FROM config_tipo_evento WHERE tipo_evento = ?1",
         [tipo_evento],
@@ -61,17 +98,14 @@ pub fn registrar_evento(
     )?;
     let severidade = severidade_de_texto(&severidade_padrao)?;
 
-    let dados_brutos_json = serde_json::to_string(&resultado.resultado)
-        .map_err(|erro| rusqlite::Error::ToSqlConversionFailure(Box::new(erro)))?;
     let ocorrido_em = Utc::now().to_rfc3339();
-    let coletor_tipo = resultado.tipo_verificacao.to_string();
 
     conn.execute(
         "INSERT INTO eventos
             (servico_id, coletor_tipo, tipo_evento, severidade, dados_brutos_json, ocorrido_em, gerou_alerta)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
         params![
-            resultado.servico_id,
+            servico_id,
             coletor_tipo,
             tipo_evento,
             severidade.as_str(),
@@ -82,21 +116,21 @@ pub fn registrar_evento(
 
     let evento = Evento {
         id: Some(conn.last_insert_rowid()),
-        servico_id: Some(resultado.servico_id),
-        coletor_tipo: Some(coletor_tipo),
+        servico_id,
+        coletor_tipo: Some(coletor_tipo.to_string()),
         tipo_evento: tipo_evento.to_string(),
         severidade,
-        dados_brutos_json,
+        dados_brutos_json: dados_brutos_json.to_string(),
         ocorrido_em,
         gerou_alerta: false,
     };
 
     debug!(
         evento_id = evento.id,
-        servico_id = resultado.servico_id,
+        ?servico_id,
         tipo_evento,
         severidade = %evento.severidade,
-        "Evento classificado registrado em eventos (append-only, gerou_alerta = 0)"
+        "Evento registrado em eventos (append-only, gerou_alerta = 0)"
     );
 
     Ok(evento)
