@@ -15,12 +15,13 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
-use crate::atencao::ModoOperacaoMemoria;
+use crate::atencao::{ModoOperacaoMemoria, VozHabilitadaMemoria};
 use crate::coletores::registro::RegistroColetores;
 use crate::ipc::config_voz::ConfigVoz;
 use crate::ipc::consultas::Consultas;
 use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
 use crate::ipc::permissoes::{desabilitar_integracao, listar_permissoes};
+use crate::voz::tts::FilaFala;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -57,10 +58,12 @@ pub trait ProcessadorMensagens: Send + Sync {
 /// `servicos_monitorados`/`estado_servico` (nunca toca em `eventos`/`alertas`, cujo
 /// único escritor é o `Motor_Eventos`). Também encaminha `falar_resposta` ao handler
 /// da tarefa 4.10: o Núcleo consulta o `Modo_Operação` vigente e, se a voz estiver
-/// habilitada e o modo não suprimir, registra o efeito de fala no coletor. O cliente
-/// nunca decide o modo, e nenhum `Evento`, `Alerta` ou notificação visual é criado.
-/// Também encaminha as mensagens de preferência de voz (5.13) ao handler `config_voz`,
-/// que persiste a escolha no mesmo banco das consultas. Os pedidos de Permissões
+/// habilitada e o modo não suprimir, entrega o efeito de fala à **fila real** de TTS
+/// (Task 3.21) — a **mesma** `FilaFala` do `Motor_Eventos` (design seção 6.5), nunca uma
+/// segunda fila — ou, sem fila ligada, o registra no coletor. O cliente nunca decide o
+/// modo, e nenhum `Evento`, `Alerta` ou notificação visual é criado. Também encaminha as
+/// mensagens de preferência de voz (5.13) ao handler `config_voz`, que persiste a escolha
+/// no mesmo banco das consultas. Os pedidos de Permissões
 /// (`listar_permissoes`, `desabilitar_integracao` — tarefa 5.11) são encaminhados ao
 /// handler em `ipc::permissoes`: a lista reflete `integracoes_habilitadas` (leitura)
 /// e a desabilitação escreve `habilitado = 0` nela, com efeito na próxima despacho
@@ -70,16 +73,23 @@ pub struct ProcessadorDominio {
     consultas: Consultas,
     config_voz: ConfigVoz,
     modo: ModoOperacaoMemoria,
-    voz_habilitada: bool,
+    /// Gate global de voz (Req 13.4/15.5): checado no DECISÃO do handler, nunca no sink.
+    /// O padrão é desabilitado (`VozHabilitadaMemoria`); em produção vem do bootstrap.
+    voz_habilitada: VozHabilitadaMemoria,
     falas: ColetorEfeitosFalso,
     permissoes: RegistroColetores,
+    /// Fila real de TTS (Task 3.21): única alça usada pelo handler `falar_resposta` para
+    /// entregar o texto ao consumidor que faz `spawn` do `espeak-ng` (design seção 6.5).
+    /// É a **mesma** fila do `Motor_Eventos` — nunca uma segunda. `None` quando o bootstrap
+    /// não ligou o TTS; nesse caso o efeito de fala vai para o coletor.
+    fala: Option<FilaFala>,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
     /// SQLite compartilhada (a mesma injetada no resto do Núcleo). O modo começa em
     /// `Normal` e a voz habilitada; o efeito de fala é registrado num coletor falso
-    /// até a fila real de `espeak-ng` existir (tarefas 6.12/6.15).
+    /// enquanto a fila real de `espeak-ng` não estiver ligada neste processador.
     pub fn new(consultas: Consultas) -> Self {
         Self::com_configuracao(
             consultas,
@@ -100,15 +110,44 @@ impl ProcessadorDominio {
     ) -> Self {
         // A preferência de voz (5.13) é persistida no mesmo banco usado pelas consultas.
         let config_voz = ConfigVoz::new(consultas.conexao());
+        // O gate global de voz (3.21) vive em memória; esta variante fixa o valor
+        // inicial a partir do booleano injetado pelo chamador.
+        let voz = VozHabilitadaMemoria::new();
+        voz.definir(voz_habilitada);
+        Self {
+            consultas,
+            config_voz,
+            modo,
+            voz_habilitada: voz,
+            falas,
+            // A Tela de Permissões (5.11) lê as permissões declaradas pelos Coletores
+            // registrados — o mesmo catálogo de tipos que a lista exibe.
+            permissoes: RegistroColetores::new(),
+            // Sem fila real: o efeito de fala vai para o coletor falso.
+            fala: None,
+        }
+    }
+
+    /// Bootstrap com TTS (Task 3.21): liga o handler `falar_resposta` à **mesma** `FilaFala`
+    /// do `Motor_Eventos` — uma fila só, nunca duas (design seção 6.5). Recebe clones da
+    /// `fila`, do `modo` e da habilitação de voz já usados pelo Motor_Eventos/bandeja.
+    pub fn com_fala(
+        consultas: Consultas,
+        fila: FilaFala,
+        modo: ModoOperacaoMemoria,
+        voz_habilitada: VozHabilitadaMemoria,
+    ) -> Self {
+        // A preferência de voz (5.13) é persistida no mesmo banco usado pelas consultas.
+        let config_voz = ConfigVoz::new(consultas.conexao());
         Self {
             consultas,
             config_voz,
             modo,
             voz_habilitada,
-            falas,
-            // A Tela de Permissões (5.11) lê as permissões declaradas pelos Coletores
-            // registrados — o mesmo catálogo de tipos que a lista exibe.
+            falas: ColetorEfeitosFalso::new(),
             permissoes: RegistroColetores::new(),
+            // Fila real ligada: o handler entrega o texto nela (nunca faz `spawn`).
+            fala: Some(fila),
         }
     }
 }
@@ -119,13 +158,29 @@ impl ProcessadorMensagens for ProcessadorDominio {
         match &mensagem {
             Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
             Mensagem::FalarResposta { .. } => {
-                // A decisão permanece no Núcleo: o handler lê o modo vigente e a
-                // flag de voz. Nenhuma resposta é enviada ao cliente — o efeito de
-                // fala é registrado no coletor até a fila real existir.
+                // A decisão permanece no Núcleo: o handler lê o modo vigente e a habilitação
+                // global de voz (Req 13.4/15.5) e só então a fila real de TTS — a **mesma**
+                // `FilaFala` do `Motor_Eventos` (design seção 6.5, Task 3.21) — recebe o
+                // texto. Sem fila (bootstrap sem TTS), o efeito vai para o coletor. Nenhuma
+                // resposta é enviada ao cliente: o cliente só pede, a decisão é do Núcleo.
                 if let Some(efeito) =
-                    tratar_falar_resposta(&mensagem, &self.modo, self.voz_habilitada)
+                    tratar_falar_resposta(&mensagem, &self.modo, self.voz_habilitada.atual())
                 {
-                    self.falas.registrar(efeito);
+                    if let Some(fila) = self.fala.as_ref() {
+                        // Fila real: única responsável por despachar o texto ao consumidor que
+                        // faz `spawn` do `espeak-ng` (design seção 6.5). A decisão (modo + voz)
+                        // já foi tomada no handler; a fila apenas entrega.
+                        if let Some(texto) = efeito.resposta_falada.as_ref() {
+                            if let Err(erro) = fila.falar(texto.as_str()) {
+                                error!(
+                                    erro = ?erro,
+                                    "falha ao enfileirar Resposta_Falada de falar_resposta"
+                                );
+                            }
+                        }
+                    } else {
+                        self.falas.registrar(efeito);
+                    }
                 }
                 Vec::new()
             }

@@ -10,8 +10,10 @@
 //! tocar nos demais canais. Se a voz estiver desabilitada, o pedido é descartado
 //! com `tracing::debug!` e a resposta em texto permanece intacta (Requisito 15.5).
 //!
-//! A ligação deste efeito à fila real de `espeak-ng` acontece na tarefa 6.15;
-//! até lá o efeito é registrado num coletor falso (tarefa 6.12).
+//! O efeito é entregue à fila real de `espeak-ng` pelo `ProcessadorDominio` do
+//! servidor IPC (Task 3.21), que usa a **mesma** `FilaFala` do Motor_Eventos.
+//! Os coletores falsos deste módulo continuam disponíveis para testes da regra pura
+//! e para o processador sem TTS ligado.
 
 use crate::atencao::{AcoesEmitir, ModoOperacaoMemoria, modosup};
 use crate::modelo::{ModoOperacao, Severidade};
@@ -67,10 +69,10 @@ pub fn tratar_falar_resposta(
     }
 }
 
-/// Coletor falso de efeitos, usado pelo servidor até a fila real de `espeak-ng`
-/// existir (tarefas 6.12/6.15). Compartilha o armazenamento entre clones para que
-/// o chamador (por exemplo, um teste de integração com `UnixStream`) possa inspecionar
-/// os efeitos registrados pela tarefa da conexão.
+/// Coletor falso de efeitos, usado pelo servidor quando a fila real de `espeak-ng`
+/// não está ligada (bootstrap sem TTS e testes de integração). Compartilha o
+/// armazenamento entre clones para que o chamador (por exemplo, um teste de integração
+/// com `UnixStream`) possa inspecionar os efeitos registrados pela tarefa da conexão.
 #[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct ColetorEfeitosFalso {

@@ -1,6 +1,7 @@
+use ciclops_core::atencao::VozHabilitadaMemoria;
 use ciclops_core::coletores::registro::RegistroColetores;
 use ciclops_core::dbus::notificacoes::NotificacaoZbus;
-use ciclops_core::eventos::motor::{EfeitosMotor, FalaNula};
+use ciclops_core::eventos::motor::{EfeitosMotor, FilaFalaSumidouro};
 use ciclops_core::eventos::{EstadoAmbiente, MotorEventos, VerificadorInicial, CAPACIDADE_CANAL};
 use ciclops_core::ipc::consultas::Consultas;
 use ciclops_core::ipc::servidor::{
@@ -45,6 +46,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     // reinício (Task 3.22).
     let modo_memoria = ciclops_core::atencao::ModoOperacaoMemoria::bootstrap(&conn)
         .com_persistencia(Arc::new(Mutex::new(conn_modo)));
+    // Gate global de voz (Req 13.4): lido de `configuracoes` no bootstrap e partilhado com o
+    // Motor_Eventos (antes de entregar a fala) e com o handler `falar_resposta`.
+    let voz_habilitada = VozHabilitadaMemoria::bootstrap(&conn);
     let conn_arc = Arc::new(Mutex::new(conn));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -94,16 +98,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Resumo inicial do Estado_Ambiente pronto"
         );
 
-        // 3. Canal único de coletas e tarefa de vida longa do Motor_Eventos (design seção 5.1)
+        // 3. Fila de Resposta_Falada (design seção 6.5): uma única tarefa de vida longa consome
+        // o canal e serializa as falas via espeak-ng. Criada ANTES do motor para que a mesma alça
+        // seja entregue ao Motor_Eventos e ao handler `falar_resposta` — uma fila só, nunca duas.
+        // Nenhum produtor faz `spawn` diretamente (Requisito 6.3, Achado 7 do design).
+        let (fila_fala, tarefa_fala) = ciclops_core::voz::iniciar_fala();
+        info!("Fila de Resposta_Falada iniciada (consumidor único, espeak-ng -v pt-br --stdin)");
+
+        // 3.1 Canal único de coletas e tarefa de vida longa do Motor_Eventos (design seção 5.1)
         // Todas as tarefas de Coletor (até 50) apenas clonarão `remetente_raiz` e enviarão
         // `ResultadoColeta`; nenhuma delas escreve em AlertasAbertos/eventos/alertas.
         let (remetente_raiz, receptor) = mpsc::channel::<ResultadoColeta>(CAPACIDADE_CANAL);
         // Efeitos da Política_Atenção (Task 3.19): notificação D-Bus com fallback ao portal XDG,
-        // o mesmo Modo_Operação da bandeja e a seam da fila de TTS (Task 6.12, ainda sem fila real).
+        // o mesmo Modo_Operação da bandeja, a fila real de TTS (Task 3.21) e o gate global de voz.
         let efeitos = EfeitosMotor {
             notificacao: Arc::new(NotificacaoZbus::new()),
             modo: modo_memoria.clone(),
-            fala: Arc::new(FalaNula),
+            fala: Arc::new(FilaFalaSumidouro::novo(fila_fala.clone())),
+            voz_habilitada: voz_habilitada.clone(),
         };
         let mut motor = MotorEventos::com_efeitos(conn_motor, efeitos);
         let tarefa_motor = tokio::spawn(async move {
@@ -113,13 +125,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             capacidade = CAPACIDADE_CANAL,
             "Canal único de ResultadoColeta criado; Motor_Eventos consumindo"
         );
-
-        // 3.1 Fila de Resposta_Falada (design seção 6.5): uma única tarefa de vida longa
-        // consome o canal e serializa as falas via espeak-ng. A alça `fila_fala` é a seam
-        // que a Política_Atenção e o handler `falar_resposta` usarão — nenhum deles faz
-        // `spawn` diretamente (Requisito 6.3, Achado 7 do design).
-        let (fila_fala, tarefa_fala) = ciclops_core::voz::iniciar_fala();
-        info!("Fila de Resposta_Falada iniciada (consumidor único, espeak-ng -v pt-br --stdin)");
 
         // 4. Serviço D-Bus próprio org.ciclops.Core (design seção 8.3, Requisito 9.1/9.4)
         // Expõe AbrirEntradaComando(), que faz spawn do ciclops-quickbar.
@@ -147,8 +152,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         // e pelo Console (Task 4.13).
         let caminho = caminho_socket();
         let servidor_ipc = ServidorIpc::bind(&caminho)?;
-        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::new(
+        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::com_fala(
             Consultas::new(conn_arc.clone()),
+            fila_fala.clone(),
+            modo_memoria.clone(),
+            voz_habilitada.clone(),
         ));
         let tarefa_ipc = tokio::spawn(servidor_ipc.aceitar_conexoes(processador));
         info!(
@@ -194,15 +202,18 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // Descarta o remetente raiz e deixa o motor drenar o que restou no canal.
         drop(remetente_raiz);
-        // Fecha o canal de fala: a tarefa drena o que restou e termina sozinha.
-        drop(fila_fala);
         drop(_conexao_dbus);
         tarefa_ipc.abort();
+        // Espera a tarefa abortada soltar o `ProcessadorDominio` (e com ele o clone da fila).
+        let _ = tarefa_ipc.await;
         tarefa_retencao.abort();
         let _ = std::fs::remove_file(&caminho);
         if let Err(erro) = tarefa_motor.await {
             error!(erro = ?erro, "tarefa do Motor_Eventos terminou com erro");
         }
+        // Com o motor e o IPC encerrados, este é o último clone da alça: fecha o canal de fala
+        // para que a tarefa única drene o que restou e termine sozinha (design seção 6.5).
+        drop(fila_fala);
         if let Err(erro) = tarefa_fala.await {
             error!(erro = ?erro, "tarefa da fila de Resposta_Falada terminou com erro");
         }
