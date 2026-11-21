@@ -6,54 +6,27 @@
 //! produzida (se a voz estiver habilitada, Requisito 13.4); nos Modos
 //! Concentração e Silencioso a fala é suprimida (critérios 7.2/7.3), mas o texto
 //! continua entregue pelo cliente. Nenhum `Evento`, `Alerta` ou notificação
-//! visual é criado aqui. Se a voz estiver desabilitada, o pedido é descartado
+//! visual é criado aqui: o efeito é somente `AcoesEmitir.resposta_falada`, sem
+//! tocar nos demais canais. Se a voz estiver desabilitada, o pedido é descartado
 //! com `tracing::debug!` e a resposta em texto permanece intacta (Requisito 15.5).
 //!
 //! A ligação deste efeito à fila real de `espeak-ng` acontece na tarefa 6.15;
-//! até lá o efeito é apenas devolvido ao chamador (coletor de efeitos falso nos
-//! testes).
+//! até lá o efeito é registrado num coletor falso (tarefa 6.12).
 
 use crate::atencao::{AcoesEmitir, ModoOperacaoMemoria, modosup};
 use crate::modelo::{ModoOperacao, Severidade};
 use ciclops_ipc_proto::Mensagem;
-use serde::Deserialize;
 use std::sync::{Arc, Mutex};
 use tracing::debug;
 
-/// Efeito explícito produzido pelo handler de `falar_resposta` (design seção 8.4).
-/// Equivalente a `AcoesEmitir.resposta_falada`, mas como efeito único e direto
-/// para a fila de TTS (tarefa 6.15).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AcaoEmitir {
-    /// Falar o texto dado via `espeak-ng` (fila serializada, seção 6.5).
-    FalarTexto(String),
-}
-
-impl From<AcaoEmitir> for AcoesEmitir {
-    fn from(acao: AcaoEmitir) -> Self {
-        match acao {
-            AcaoEmitir::FalarTexto(texto) => AcoesEmitir {
-                resposta_falada: Some(texto),
-                ..Default::default()
-            },
-        }
-    }
-}
-
-impl From<AcoesEmitir> for Option<AcaoEmitir> {
-    fn from(acoes: AcoesEmitir) -> Self {
-        acoes.resposta_falada.map(AcaoEmitir::FalarTexto)
-    }
-}
-
 /// Regra pura de decisão: tratando a resposta direta como `Relevante` para fins
-/// de TTS, produz o efeito `FalarTexto` apenas quando o modo não suprime e a
-/// voz está habilitada.
+/// de TTS, produz o efeito de fala apenas quando o modo não suprime e a voz está
+/// habilitada. Nenhum outro canal de `AcoesEmitir` é preenchido.
 pub fn decidir_falar_resposta(
     modo: ModoOperacao,
     voz_habilitada: bool,
     texto: &str,
-) -> Option<AcaoEmitir> {
+) -> Option<AcoesEmitir> {
     if !voz_habilitada {
         debug!(
             modo = %modo,
@@ -71,32 +44,21 @@ pub fn decidir_falar_resposta(
         return None;
     }
 
-    Some(AcaoEmitir::FalarTexto(texto.to_string()))
+    Some(AcoesEmitir {
+        resposta_falada: Some(texto.to_string()),
+        ..Default::default()
+    })
 }
 
-/// Devolve `true` quando o modo + voz permitiriam a fala.
-pub fn falar_resposta_permitida(modo: ModoOperacao, voz_habilitada: bool) -> bool {
-    voz_habilitada && !modosup(modo, Severidade::Relevante)
-}
-
-/// Variante da decisão que devolve o efeito no formato `AcoesEmitir` (usado pela
-/// Política_Atenção e pelo motor).
-pub fn decidir_falar_resposta_acoes(
-    modo: ModoOperacao,
-    voz_habilitada: bool,
-    texto: &str,
-) -> Option<AcoesEmitir> {
-    decidir_falar_resposta(modo, voz_habilitada, texto).map(Into::into)
-}
-
-/// Handler que recebe a mensagem IPC `falar_resposta` já desserializada. Devolve
-/// o efeito a entregar à fila de TTS, ou `None` quando suprimido/descartado.
+/// Único ponto de entrada do handler: recebe a mensagem IPC `falar_resposta` já
+/// desserializada, consulta o `Modo_Operação` vigente no Núcleo e devolve o efeito
+/// de fala, ou `None` quando suprimido/descartado. O cliente nunca decide o modo.
 /// Não cria `Evento`, `Alerta` nem notificação visual. Não panica.
 pub fn tratar_falar_resposta(
     mensagem: &Mensagem,
     modo: &ModoOperacaoMemoria,
     voz_habilitada: bool,
-) -> Option<AcaoEmitir> {
+) -> Option<AcoesEmitir> {
     match mensagem {
         Mensagem::FalarResposta { texto, .. } => {
             decidir_falar_resposta(modo.atual(), voz_habilitada, texto)
@@ -105,154 +67,17 @@ pub fn tratar_falar_resposta(
     }
 }
 
-/// Handler por texto direto (sem mensagem IPC), conveniência para o servidor.
-pub fn tratar_falar_resposta_texto(
-    texto: &str,
-    modo: &ModoOperacaoMemoria,
-    voz_habilitada: bool,
-) -> Option<AcaoEmitir> {
-    decidir_falar_resposta(modo.atual(), voz_habilitada, texto)
-}
-
-/// Handler que aceita o modo por valor (sem contêiner em memória).
-pub fn tratar_falar_resposta_modo(
-    modo: ModoOperacao,
-    voz_habilitada: bool,
-    texto: &str,
-) -> Option<AcaoEmitir> {
-    decidir_falar_resposta(modo, voz_habilitada, texto)
-}
-
-/// Processa uma linha NDJSON recebida no socket. Malformada → `None` + debug log,
-/// sem pânico.
-pub fn tratar_linha_falar_resposta(
-    linha: &str,
-    modo: &ModoOperacaoMemoria,
-    voz_habilitada: bool,
-) -> Option<AcaoEmitir> {
-    #[derive(Deserialize)]
-    struct Sonda {
-        #[serde(rename = "tipo")]
-        tipo: String,
-    }
-
-    // Tenta identificar o tipo sem falhar ruidosamente.
-    if let Ok(sonda) = serde_json::from_str::<Sonda>(linha) {
-        if sonda.tipo != "falar_resposta" {
-            return None;
-        }
-    } else {
-        // Pode ser uma mensagem válida cujo campo `tipo` esteja ausente? Não —
-        // o catálogo exige `tipo`. Trata como malformada.
-        debug!(linha = %linha, "falar_resposta: linha NDJSON malformada (sem `tipo`)");
-    }
-
-    match serde_json::from_str::<Mensagem>(linha) {
-        Ok(msg) => tratar_falar_resposta(&msg, modo, voz_habilitada),
-        Err(erro) => {
-            debug!(erro = %erro, linha = %linha, "falar_resposta: linha NDJSON malformada");
-            None
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Variantes no formato AcoesEmitir (compatibilidade com o motor/política).
-// ---------------------------------------------------------------------------
-
-pub fn tratar_falar_resposta_acoes(
-    mensagem: &Mensagem,
-    modo: &ModoOperacaoMemoria,
-    voz_habilitada: bool,
-) -> Option<AcoesEmitir> {
-    tratar_falar_resposta(mensagem, modo, voz_habilitada).map(Into::into)
-}
-
-pub fn tratar_falar_resposta_texto_acoes(
-    texto: &str,
-    modo: &ModoOperacaoMemoria,
-    voz_habilitada: bool,
-) -> Option<AcoesEmitir> {
-    tratar_falar_resposta_texto(texto, modo, voz_habilitada).map(Into::into)
-}
-
-pub fn tratar_linha_falar_resposta_acoes(
-    linha: &str,
-    modo: &ModoOperacaoMemoria,
-    voz_habilitada: bool,
-) -> Option<AcoesEmitir> {
-    tratar_linha_falar_resposta(linha, modo, voz_habilitada).map(Into::into)
-}
-
-pub fn decidir_falar_resposta_modo_acoes(
-    modo: ModoOperacao,
-    voz_habilitada: bool,
-    texto: &str,
-) -> Option<AcoesEmitir> {
-    decidir_falar_resposta_acoes(modo, voz_habilitada, texto)
-}
-
-// ---------------------------------------------------------------------------
-// Aliases de nomes (compatibilidade com convenções possíveis do servidor).
-// ---------------------------------------------------------------------------
-
-pub use tratar_falar_resposta as processar_falar_resposta;
-pub use tratar_falar_resposta as handler_falar_resposta;
-pub use tratar_falar_resposta as manipular_falar_resposta;
-pub use tratar_falar_resposta_texto as processar_falar_resposta_texto;
-pub use tratar_falar_resposta_texto as handler_falar_resposta_texto;
-pub use tratar_linha_falar_resposta as processar_linha_falar_resposta;
-pub use tratar_linha_falar_resposta as handler_linha_falar_resposta;
-pub use tratar_falar_resposta_modo as processar_falar_resposta_modo;
-pub use decidir_falar_resposta as decidir_fala_resposta;
-pub use falar_resposta_permitida as permite_falar_resposta;
-
-// Aliases "acao" (singular) para o efeito no formato AcoesEmitir.
-pub use tratar_falar_resposta_acoes as processar_falar_resposta_acoes;
-pub use tratar_falar_resposta_acoes as handler_falar_resposta_acoes;
-
-// ---------------------------------------------------------------------------
-// Coletor de efeitos falso (para testes / até a fila real existir, tarefa 6.12).
-// ---------------------------------------------------------------------------
-
+/// Coletor falso de efeitos, usado pelo servidor até a fila real de `espeak-ng`
+/// existir (tarefas 6.12/6.15). Compartilha o armazenamento entre clones para que
+/// o chamador (por exemplo, um teste de integração com `UnixStream`) possa inspecionar
+/// os efeitos registrados pela tarefa da conexão.
 #[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct ColetorEfeitosFalso {
-    pub efeitos: Arc<Mutex<Vec<AcaoEmitir>>>,
-}
-
-impl ColetorEfeitosFalso {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn registrar(&self, efeito: AcaoEmitir) {
-        self.efeitos.lock().unwrap().push(efeito);
-    }
-
-    pub fn efeitos(&self) -> Vec<AcaoEmitir> {
-        self.efeitos.lock().unwrap().clone()
-    }
-
-    pub fn limpar(&self) {
-        self.efeitos.lock().unwrap().clear();
-    }
-}
-
-// Aliases de nome para o coletor.
-pub type ColetorEfeitos = ColetorEfeitosFalso;
-pub type ColetorDeEfeitos = ColetorEfeitosFalso;
-pub type FakeColetorEfeitos = ColetorEfeitosFalso;
-pub type ColetorEfeitosFake = ColetorEfeitosFalso;
-pub type ColetorFalso = ColetorEfeitosFalso;
-
-#[doc(hidden)]
-#[derive(Clone, Default)]
-pub struct ColetorAcoesFalso {
     pub efeitos: Arc<Mutex<Vec<AcoesEmitir>>>,
 }
 
-impl ColetorAcoesFalso {
+impl ColetorEfeitosFalso {
     pub fn new() -> Self {
         Self::default()
     }
@@ -270,10 +95,6 @@ impl ColetorAcoesFalso {
     }
 }
 
-pub type ColetorAcoes = ColetorAcoesFalso;
-pub type ColetorDeAcoes = ColetorAcoesFalso;
-pub type FakeColetorAcoes = ColetorAcoesFalso;
-
 // ---------------------------------------------------------------------------
 // Testes.
 // ---------------------------------------------------------------------------
@@ -281,13 +102,18 @@ pub type FakeColetorAcoes = ColetorAcoesFalso;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::atencao::ModoOperacaoMemoria;
 
     #[test]
     fn normal_com_voz_produz_efeito() {
         let modo = ModoOperacaoMemoria::new(); // Normal
         let efeito = decidir_falar_resposta(modo.atual(), true, "texto de teste");
-        assert_eq!(efeito, Some(AcaoEmitir::FalarTexto("texto de teste".to_string())));
+        assert_eq!(
+            efeito,
+            Some(AcoesEmitir {
+                resposta_falada: Some("texto de teste".to_string()),
+                ..Default::default()
+            })
+        );
     }
 
     #[test]
@@ -321,7 +147,13 @@ mod tests {
             texto: "ola".to_string(),
         };
         let efeito = tratar_falar_resposta(&msg, &modo, true);
-        assert_eq!(efeito, Some(AcaoEmitir::FalarTexto("ola".to_string())));
+        assert_eq!(
+            efeito,
+            Some(AcoesEmitir {
+                resposta_falada: Some("ola".to_string()),
+                ..Default::default()
+            })
+        );
     }
 
     #[test]
@@ -336,37 +168,27 @@ mod tests {
     }
 
     #[test]
-    fn linha_malformada_nao_panica() {
-        let modo = ModoOperacaoMemoria::new();
-        let efeito = tratar_linha_falar_resposta("{nao json", &modo, true);
-        assert!(efeito.is_none());
-        let efeito2 = tratar_linha_falar_resposta("", &modo, true);
-        assert!(efeito2.is_none());
-    }
-
-    #[test]
-    fn linha_valida_produz() {
-        let modo = ModoOperacaoMemoria::new();
-        let linha = r#"{"tipo":"falar_resposta","id":"r","texto":"oi"}"#;
-        let efeito = tratar_linha_falar_resposta(linha, &modo, true);
-        assert_eq!(efeito, Some(AcaoEmitir::FalarTexto("oi".to_string())));
-    }
-
-    #[test]
     fn nenhum_evento_ou_notificacao_criado() {
-        // Garantia estrutural: o handler só devolve AcaoEmitir::FalarTexto,
-        // sem tocar em Evento/Alerta. Verificado pelo tipo de retorno.
+        // Garantia estrutural: o handler só preenche `resposta_falada`, deixando
+        // os canais de notificação visual, contagem e recuperação intactos.
         let modo = ModoOperacaoMemoria::new();
-        let efeito = tratar_falar_resposta_texto("x", &modo, true).unwrap();
-        match efeito {
-            AcaoEmitir::FalarTexto(t) => assert_eq!(t, "x"),
-        }
+        let efeito = decidir_falar_resposta(modo.atual(), true, "x").unwrap();
+        assert_eq!(efeito.resposta_falada.as_deref(), Some("x"));
+        assert!(efeito.notificacao_visual.is_none());
+        assert!(efeito.atualizacao_contagem.is_none());
+        assert!(efeito.recuperacao.is_none());
     }
 
     #[test]
     fn coletor_falso_funciona() {
         let coletor = ColetorEfeitosFalso::new();
-        coletor.registrar(AcaoEmitir::FalarTexto("abc".to_string()));
-        assert_eq!(coletor.efeitos(), vec![AcaoEmitir::FalarTexto("abc".to_string())]);
+        let efeito = AcoesEmitir {
+            resposta_falada: Some("abc".to_string()),
+            ..Default::default()
+        };
+        coletor.registrar(efeito.clone());
+        assert_eq!(coletor.efeitos(), vec![efeito]);
+        coletor.limpar();
+        assert!(coletor.efeitos().is_empty());
     }
 }
