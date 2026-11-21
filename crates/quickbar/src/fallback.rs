@@ -12,8 +12,7 @@ use regex::Regex;
 use std::sync::OnceLock;
 
 /// Resposta fixa usada quando nenhum padrão casa e o LLM está indisponível.
-// Ainda sem chamador neste binário: o fluxo de consulta é a Task 4.7.
-#[allow(dead_code)]
+/// Consumida pelo fluxo de consulta (`fluxo_consulta`).
 pub const RESPOSTA_NAO_ENTENDI: &str =
     "não entendi a pergunta e o LLM está indisponível; tente 'estado de <serviço>' ou 'resumo'";
 
@@ -28,8 +27,8 @@ pub enum Intencao {
     ListaProblemas,
 }
 
-// Helpers internos: só são alcançados por `reconhecer_intencao`, cujo chamador
-// (fluxo de consulta do quickbar) pertence à Task 4.7.
+// Helpers internos: só são alcançados por `reconhecer_intencao`, usada pelo
+// fluxo de consulta do quickbar (e pela costura de decisão).
 fn re_resumo() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"resumo|estado geral").expect("regex válida"))
@@ -46,8 +45,6 @@ fn re_estado() -> &'static Regex {
 }
 
 /// Reconhecimento de intenção puramente por padrão fixo (sem LLM, sem I/O).
-// Ainda sem chamador neste binário: o fluxo de consulta é a Task 4.7.
-#[allow(dead_code)]
 pub fn reconhecer_intencao(texto: &str) -> Option<Intencao> {
     let texto = texto.trim();
     if texto.is_empty() {

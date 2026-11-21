@@ -425,6 +425,7 @@ dependencies = [
 name = "ciclops-quickbar"
 version = "0.1.0"
 dependencies = [
+ "ciclops-core",
  "ciclops-ipc-proto",
  "ciclops-nlu-client",
  "eframe",
