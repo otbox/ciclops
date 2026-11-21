@@ -1,3 +1,5 @@
 /target/
 **/*.rs.bk
 *.log
+# Schemas gerados pelo tauri-build (não são código-fonte)
+crates/console/src-tauri/gen/
