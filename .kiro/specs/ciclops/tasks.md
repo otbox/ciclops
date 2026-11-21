@@ -271,7 +271,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Design: seção 8.1 (catálogo NDJSON, nova mensagem `{"tipo":"falar_resposta","id":"<uuid>","texto":"..."}` enviada do cliente ao Núcleo), seção 8.4 (passos 6–7), seção 6.5 (fila `espeak-ng` compartilhada).
     - Arquivos: `crates/ipc-proto/src/lib.rs` (nova variante `Mensagem::FalarResposta`), `crates/core/src/ipc/servidor.rs` (handler).
     - Pronto: teste de serialização da nova mensagem e teste de integração com `UnixStream` real: ao receber `falar_resposta`, o Núcleo consulta o `Modo_Operação` vigente e produz o efeito `AcaoEmitir::FalarTexto(texto)` — Normal com voz habilitada produz o efeito, Concentração/Silencioso não; em nenhum caso cria `Evento`, `Alerta` ou notificação visual. **A ligação desse efeito à fila real de `espeak-ng` acontece na tarefa 6.15, depois que a fila existir (tarefa 6.12); até lá o teste usa um coletor de efeitos falso.** `cargo tree -p ciclops-core` continua sem `nlu-client`.
-  - [ ] 4.11 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
+  - [ ] 4.11 Ligar o fluxo de pergunta à janela do quickbar (exibir a resposta)
+    - Requisito: 3.1, 3.2, 3.3, 3.4, 9.2, 9.3.
+    - Design: seção 8.4 (passos 1–6: o cliente exibe a resposta na MESMA janela), seção 8.2.
+    - Origem: tarefa acrescentada durante a execução — a Task 4.7 implementou `fluxo_consulta.rs` mas o `main.rs` da janela (Task 4.4) continua só enviando `comando_texto` ao Núcleo e descartando a conexão, sem exibir a resposta. Sem este ligamento, o Requisito 9.2/9.3 não é atendido (a resposta existe, mas o Usuário não a vê).
+    - Arquivos: `crates/quickbar/src/main.rs` (a janela egui/eframe), `crates/quickbar/src/fluxo_consulta.rs` (o fluxo já implementado).
+    - Pronto: ao enviar, a janela executa o fluxo da tarefa 4.7 (fallback por regex primeiro; `nlu-client` só se não casar; `consultar_estado_estrutural` ao Núcleo; formulação; e `falar_resposta` quando a voz estiver habilitada e o modo permitir — este último passo é da tarefa 6.15) e **exibe o texto resultante na mesma janela**, em vez de fechar. A janela continua fechando em cancelar (Esc) ou perder o foco. O texto exibido é exatamente o que seria falado. Teste de integração: pergunta sobre serviço cadastrado → a resposta aparece com a hora da última verificação; pergunta sobre serviço inexistente → "não tenho esse dado", nunca um estado inventado (Req 3.2); provedor de LLM indisponível → o caminho de fallback responde sem rede.
+  - [ ] 4.12 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
 
 ---
 
