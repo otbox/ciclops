@@ -19,26 +19,146 @@
 //!   ([`RegistroLatencia`]); a diferença alimenta a medição do p95 ≤ 300 ms do
 //!   Requisito 14.5, consolidada na tarefa 7.5. O histórico fica disponível em
 //!   [`JanelaEscuta::registros_latencia`] / [`JanelaEscuta::duracoes_latencia`].
+//! - Se nenhum Comando_Voz for concluído dentro de **8 segundos** (padrão), a janela
+//!   volta a `WakeWordAtivo` **sem acionar o STT** e registra o Evento Informativo
+//!   `'voz_tempo_esgotado'` pelo mesmo caminho de persistência dos demais Eventos
+//!   ([`crate::eventos::registrar_evento`], seção 6.4 do design; Req 5.5/6.1). O prazo
+//!   é injetável por [`ConfiguracaoJanela`], para os testes não dormirem 8 s.
 
 use std::collections::VecDeque;
+use std::future::pending;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rusqlite::Connection;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
+use tokio::time::{sleep_until, Instant as InstantTokio};
 
-use crate::voz::captura::{QuadroAudio, TAXA_AMOSTRAGEM, DURACAO_BUFFER_SEGUNDOS};
+use crate::eventos::registrar_evento_sem_servico;
+use crate::persistencia::obter_migracoes;
+use crate::voz::captura::{QuadroAudio, DURACAO_BUFFER_SEGUNDOS, TAXA_AMOSTRAGEM};
 
 /// Número máximo de amostras retidas na Janela_Escuta (8 s, Req 5.5).
 ///
 /// Espelha o buffer circular da captura (seção 10 do design) para que a janela não
 /// cresça sem limite se o consumidor do Comando_Voz estiver atrasado.
-const CAPACIDADE_AMOSTRAS_JANELA: usize =
-    DURACAO_BUFFER_SEGUNDOS * TAXA_AMOSTRAGEM as usize;
+const CAPACIDADE_AMOSTRAS_JANELA: usize = DURACAO_BUFFER_SEGUNDOS * TAXA_AMOSTRAGEM as usize;
 
 /// Capacidade do canal de detecções. A costura é acionada poucas vezes por minuto;
 /// 16 eventos são mais que suficientes e não criam fila com áudio.
 const CAPACIDADE_CANAL_DETECCOES: usize = 16;
+
+/// Prazo padrão da Janela_Escuta sem Comando_Voz: 8 segundos (Req 5.5).
+pub const DURACAO_TIMEOUT_PADRAO: Duration = Duration::from_secs(8);
+
+/// Tipo do Evento Informativo registrado quando a janela expira sem fala (Req 5.5;
+/// já semeado em `config_tipo_evento` pela tarefa 1.6).
+pub const TIPO_EVENTO_TEMPO_ESGOTADO: &str = "voz_tempo_esgotado";
+
+/// Origem atribuída no Registro_Eventos aos Eventos do subsistema de voz.
+const COLETOR_TIPO_VOZ: &str = "voz";
+
+/// Costura para acionar o STT quando o Comando_Voz é capturado (Req 5.3).
+///
+/// O caminho de tempo esgotado (Req 5.5) **nunca** chama `acionar`: esse é exatamente
+/// o invariante verificado pelo teste de integração com um executável falso chamado
+/// `ciclops-sttd`. A tarefa 6.8 troca esta costura pelo supervisor completo.
+pub trait AcionadorStt: Send + Sync + std::fmt::Debug {
+    /// Chamado somente quando a Janela_Escuta é concluída com fala capturada.
+    fn acionar(&self, quadros: &[QuadroAudio]);
+}
+
+/// Acionador padrão: faz `spawn` do `ciclops-sttd` ao finalizar a captura com fala.
+/// Filhos já encerrados são reaped na próxima chamada, para não acumular zumbis.
+#[derive(Debug)]
+pub struct AcionadorSttProcesso {
+    programa: PathBuf,
+    filhos: Mutex<Vec<Child>>,
+}
+
+impl Default for AcionadorSttProcesso {
+    fn default() -> Self {
+        Self {
+            programa: PathBuf::from("ciclops-sttd"),
+            filhos: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl AcionadorSttProcesso {
+    /// Permite trocar o executável — usado pelos testes de integração com um falso
+    /// `ciclops-sttd` que deixa um marcador no disco quando é `spawn`ado.
+    pub fn com_programa(programa: impl Into<PathBuf>) -> Self {
+        Self {
+            programa: programa.into(),
+            filhos: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl AcionadorStt for AcionadorSttProcesso {
+    fn acionar(&self, quadros: &[QuadroAudio]) {
+        let mut filhos = self.filhos.lock().unwrap_or_else(|erro| erro.into_inner());
+        filhos.retain_mut(|filho| {
+            filho
+                .try_wait()
+                .map(|estado| estado.is_none())
+                .unwrap_or(false)
+        });
+
+        match Command::new(&self.programa)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(filho) => {
+                filhos.push(filho);
+                tracing::info!(
+                    programa = %self.programa.display(),
+                    quadros = quadros.len(),
+                    "Comando_Voz capturado: STT acionado"
+                );
+            }
+            Err(erro) => tracing::error!(
+                programa = %self.programa.display(),
+                erro = ?erro,
+                "falha ao acionar o STT após captura do Comando_Voz"
+            ),
+        }
+    }
+}
+
+/// Configuração injetável da Janela_Escuta. O padrão usa o prazo de 8 s do Req 5.5,
+/// o acionador que faz `spawn` de `ciclops-sttd` e um banco em memória já migrado —
+/// a integração deve passar a conexão real do Núcleo para que o Evento de tempo
+/// esgotado vá para o `Registro_Eventos` permanente.
+pub struct ConfiguracaoJanela {
+    /// Prazo sem Comando_Voz antes de encerrar a janela (padrão 8 s, Req 5.5).
+    pub duracao_timeout: Duration,
+    /// Acionador do STT — nunca chamado no caminho de timeout.
+    pub acionador_stt: Arc<dyn AcionadorStt>,
+    /// Conexão usada para gravar o Evento Informativo pelo caminho normal de persistência.
+    pub conexao: Connection,
+}
+
+impl Default for ConfiguracaoJanela {
+    fn default() -> Self {
+        let mut conexao = Connection::open_in_memory()
+            .expect("falha ao abrir SQLite em memória para a Janela_Escuta");
+        obter_migracoes()
+            .to_latest(&mut conexao)
+            .expect("falha ao migrar SQLite em memória para a Janela_Escuta");
+        Self {
+            duracao_timeout: DURACAO_TIMEOUT_PADRAO,
+            acionador_stt: Arc::new(AcionadorSttProcesso::default()),
+            conexao,
+        }
+    }
+}
 
 /// Estado do ciclo de vida que este módulo governa (seção 6.4 do design).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +228,10 @@ struct EstadoInterno {
     registros: Vec<RegistroLatencia>,
     /// Total de quadros vistos pelo supervisor, dentro ou fora da janela.
     quadros_processados: usize,
+    /// Instante-limite da Janela_Escuta aberta; `None` quando fechada. Fica no estado
+    /// partilhado para que `concluir_captura`/`fechar` cancelem o temporizador sem
+    /// canal de controle adicional.
+    expira_em: Option<InstantTokio>,
 }
 
 impl EstadoInterno {
@@ -118,6 +242,7 @@ impl EstadoInterno {
             amostras_totais: 0,
             registros: Vec::new(),
             quadros_processados: 0,
+            expira_em: None,
         }
     }
 }
@@ -133,22 +258,42 @@ pub struct JanelaEscuta {
     interno: Arc<Mutex<EstadoInterno>>,
     /// Remetente mantido vivo para o canal de detecções não fechar enquanto a janela existe.
     deteccoes: mpsc::Sender<EventoDeteccao>,
+    /// Costura do STT: chamada apenas em `concluir_captura`, nunca no timeout.
+    acionador_stt: Arc<dyn AcionadorStt>,
     tarefa: JoinHandle<()>,
 }
 
 impl JanelaEscuta {
-    /// Cria a janela no estado `WakeWordAtivo` e começa a supervisionar `quadros`.
+    /// Cria a janela no estado `WakeWordAtivo` com a configuração padrão (8 s, spawn do
+    /// `ciclops-sttd` e banco em memória) e começa a supervisionar `quadros`.
     pub fn nova(quadros: mpsc::Receiver<QuadroAudio>) -> Self {
+        Self::nova_com_configuracao(quadros, ConfiguracaoJanela::default())
+    }
+
+    /// Variante injetável: prazo do timeout, acionador do STT e conexão onde o Evento
+    /// Informativo de tempo esgotado é registrado.
+    pub fn nova_com_configuracao(
+        quadros: mpsc::Receiver<QuadroAudio>,
+        configuracao: ConfiguracaoJanela,
+    ) -> Self {
         let (remetente, receptor) = mpsc::channel(CAPACIDADE_CANAL_DETECCOES);
         let interno = Arc::new(Mutex::new(EstadoInterno::novo()));
+        let ConfiguracaoJanela {
+            duracao_timeout,
+            acionador_stt,
+            conexao,
+        } = configuracao;
         let tarefa = tokio::spawn(Self::supervisionar(
             quadros,
             receptor,
             Arc::clone(&interno),
+            duracao_timeout,
+            conexao,
         ));
         Self {
             interno,
             deteccoes: remetente,
+            acionador_stt,
             tarefa,
         }
     }
@@ -222,43 +367,136 @@ impl JanelaEscuta {
     }
 
     /// Fecha a janela e volta a `WakeWordAtivo` (transição `JanelaEscuta →
-    /// WakeWordAtivo` da seção 6.4: tempo esgotado sem fala ou Comando_Voz capturado).
+    /// WakeWordAtivo` da seção 6.4) **sem acionar o STT e sem registrar Evento**.
+    /// Cancela também o temporizador, para não gerar um timeout espúrio depois.
     /// Os registros de latência são preservados para a medição do Req 14.5.
     pub fn fechar(&self) {
         let mut estado = self.travar();
+        Self::limpar(&mut estado);
+    }
+
+    /// Conclui a Janela_Escuta com o Comando_Voz capturado (transição `JanelaEscuta →
+    /// SttCarregando` da seção 6.4, Req 5.3): aciona o STT com os quadros retidos e
+    /// volta a `WakeWordAtivo`. É o único caminho que chama o acionador — o timeout
+    /// do Req 5.5 nunca passa por aqui.
+    pub fn concluir_captura(&self) {
+        let quadros = {
+            let mut estado = self.travar();
+            let quadros: Vec<QuadroAudio> = estado.quadros.iter().cloned().collect();
+            Self::limpar(&mut estado);
+            quadros
+        };
+        if quadros.is_empty() {
+            tracing::debug!("captura concluída sem quadros: STT não acionado");
+            return;
+        }
+        self.acionador_stt.acionar(&quadros);
+    }
+
+    /// Volta a `WakeWordAtivo`, descarta o buffer e cancela o prazo em andamento.
+    fn limpar(estado: &mut EstadoInterno) {
         estado.estado = EstadoJanela::WakeWordAtivo;
         estado.quadros.clear();
         estado.amostras_totais = 0;
+        estado.expira_em = None;
     }
 
     fn travar(&self) -> std::sync::MutexGuard<'_, EstadoInterno> {
         self.interno.lock().unwrap_or_else(|erro| erro.into_inner())
     }
 
-    /// Laço do supervisor: seleciona entre um evento de detecção e um quadro de áudio,
-    /// ambos do mesmo processo — sem IPC, sem D-Bus e sem segundo stream.
+    /// Laço do supervisor: seleciona entre um evento de detecção, um quadro de áudio e
+    /// o prazo da janela aberta — todos do mesmo processo, sem IPC, sem D-Bus e sem
+    /// segundo stream. O prazo é lido do estado partilhado a cada iteração, de modo
+    /// que `fechar`/`concluir_captura` o cancelam sem canal de controle adicional.
     async fn supervisionar(
         mut quadros: mpsc::Receiver<QuadroAudio>,
         mut deteccoes: mpsc::Receiver<EventoDeteccao>,
         interno: Arc<Mutex<EstadoInterno>>,
+        duracao_timeout: Duration,
+        conexao: Connection,
     ) {
         loop {
             tokio::select! {
                 evento = deteccoes.recv() => {
                     let Some(evento) = evento else { break };
-                    Self::abrir(&interno, evento);
+                    Self::abrir(&interno, evento, duracao_timeout);
                 }
                 quadro = quadros.recv() => {
                     let Some(quadro) = quadro else { break };
                     Self::redirecionar(&interno, quadro);
+                }
+                expirado = Self::esperar_expiracao(&interno) => {
+                    // Req 5.5: tempo esgotado sem Comando_Voz — fecha sem acionar o STT.
+                    Self::registrar_tempo_esgotado(&interno, &conexao, duracao_timeout, expirado);
                 }
             }
         }
         tracing::debug!("supervisor da Janela_Escuta encerrado");
     }
 
-    /// Abre a janela: registra o instante interno e muda o destino dos quadros.
-    fn abrir(interno: &Mutex<EstadoInterno>, evento: EventoDeteccao) {
+    /// Espera o instante-limite da janela aberta; se não houver janela, nunca resolve.
+    /// Devolve o prazo que disparou, para descartar timeouts obsoletos se uma nova
+    /// detecção tiver reaberto a janela no mesmo instante (`select!` pode acionar as
+    /// duas costuras na mesma iteração).
+    async fn esperar_expiracao(interno: &Mutex<EstadoInterno>) -> Option<InstantTokio> {
+        let expira_em = interno
+            .lock()
+            .unwrap_or_else(|erro| erro.into_inner())
+            .expira_em;
+        match expira_em {
+            Some(instante) => {
+                sleep_until(instante).await;
+                Some(instante)
+            }
+            None => pending().await,
+        }
+    }
+
+    /// Encerra a janela por tempo esgotado e registra o Evento Informativo
+    /// `'voz_tempo_esgotado'` pelo mesmo caminho de persistência dos demais Eventos
+    /// (Req 5.5/6.1). **Não** chama o acionador do STT.
+    fn registrar_tempo_esgotado(
+        interno: &Mutex<EstadoInterno>,
+        conexao: &Connection,
+        duracao: Duration,
+        expirado: Option<InstantTokio>,
+    ) {
+        {
+            let mut estado = interno.lock().unwrap_or_else(|erro| erro.into_inner());
+            if estado.estado != EstadoJanela::JanelaEscuta || estado.expira_em != expirado {
+                return; // janela já fechada/reaberta: timeout obsoleto, nada a registrar
+            }
+            Self::limpar(&mut estado);
+        }
+
+        let dados_brutos_json = serde_json::json!({
+            "motivo": "tempo_esgotado",
+            "limite_segundos": duracao.as_secs_f64(),
+        })
+        .to_string();
+
+        match registrar_evento_sem_servico(
+            conexao,
+            COLETOR_TIPO_VOZ,
+            &dados_brutos_json,
+            TIPO_EVENTO_TEMPO_ESGOTADO,
+        ) {
+            Ok(evento) => tracing::info!(
+                evento_id = evento.id,
+                ?duracao,
+                "Janela_Escuta encerrada por tempo esgotado: Evento Informativo registrado, STT não acionado"
+            ),
+            Err(erro) => tracing::error!(
+                erro = ?erro,
+                "falha ao registrar Evento Informativo de tempo esgotado da voz"
+            ),
+        }
+    }
+
+    /// Abre a janela: registra o instante interno, muda o destino dos quadros e
+    /// arma o prazo de expiração (Req 5.5).
+    fn abrir(interno: &Mutex<EstadoInterno>, evento: EventoDeteccao, duracao_timeout: Duration) {
         // Instante interno entre a detecção e a abertura — Req 14.5 (tarefa 7.5).
         let aberto_em = Instant::now();
         let detectado_em = evento.detectado_em;
@@ -269,6 +507,7 @@ impl JanelaEscuta {
         {
             let mut estado = interno.lock().unwrap_or_else(|erro| erro.into_inner());
             estado.estado = EstadoJanela::JanelaEscuta;
+            estado.expira_em = Some(InstantTokio::now() + duracao_timeout);
             estado.registros.push(RegistroLatencia {
                 detectado_em,
                 aberto_em,
@@ -296,7 +535,10 @@ impl JanelaEscuta {
         estado.amostras_totais += quadro.amostras.len();
         estado.quadros.push_back(quadro);
         while estado.amostras_totais > CAPACIDADE_AMOSTRAS_JANELA && estado.quadros.len() > 1 {
-            let antigo = estado.quadros.pop_front().expect("mais de um quadro na fila");
+            let antigo = estado
+                .quadros
+                .pop_front()
+                .expect("mais de um quadro na fila");
             estado.amostras_totais = estado.amostras_totais.saturating_sub(antigo.amostras.len());
         }
     }
@@ -429,9 +671,135 @@ mod testes {
             CAPACIDADE_AMOSTRAS_JANELA,
             DURACAO_BUFFER_SEGUNDOS * TAXA_AMOSTRAGEM as usize
         );
-        assert_eq!(
-            CAPACIDADE_AMOSTRAS_JANELA / TAMANHO_QUADRO_AMOSTRAS,
-            250
+        assert_eq!(CAPACIDADE_AMOSTRAS_JANELA / TAMANHO_QUADRO_AMOSTRAS, 250);
+        assert_eq!(DURACAO_TIMEOUT_PADRAO, Duration::from_secs(8));
+    }
+
+    /// Acionador de teste: só conta as chamadas, sem spawning de processo.
+    #[derive(Debug)]
+    struct AcionadorContador(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl AcionadorStt for AcionadorContador {
+        fn acionar(&self, _quadros: &[QuadroAudio]) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Banco em memória com cache compartilhado para inspecionar o Registro_Eventos.
+    fn banco_compartilhado(nome: &str) -> (Connection, Connection) {
+        let uri = format!("file:ciclops_janela_6_6_{nome}?mode=memory&cache=shared");
+        let mut conexao_teste = Connection::open(&uri).expect("conexão de teste");
+        obter_migracoes()
+            .to_latest(&mut conexao_teste)
+            .expect("migrações do banco de teste");
+        let conexao_janela = Connection::open(&uri).expect("conexão da janela");
+        (conexao_teste, conexao_janela)
+    }
+
+    fn total_tempos_esgotados(conexao: &Connection) -> i64 {
+        conexao
+            .query_row(
+                "SELECT COUNT(*) FROM eventos WHERE tipo_evento = ?1",
+                [TIPO_EVENTO_TEMPO_ESGOTADO],
+                |linha| linha.get(0),
+            )
+            .expect("contar Eventos de tempo esgotado")
+    }
+
+    async fn aguardar_condicao(mut condicao: impl FnMut() -> bool) {
+        let inicio = Instant::now();
+        while !condicao() {
+            assert!(
+                inicio.elapsed() < Duration::from_secs(5),
+                "condição não satisfeita a tempo"
+            );
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn timeout_sem_fala_registra_informativo_e_nao_aciona_stt() {
+        let (conexao_teste, conexao_janela) = banco_compartilhado("timeout");
+        let chamadas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (_quadros, receptor) = mpsc::channel(16);
+        let janela = JanelaEscuta::nova_com_configuracao(
+            receptor,
+            ConfiguracaoJanela {
+                duracao_timeout: Duration::from_millis(150),
+                acionador_stt: Arc::new(AcionadorContador(Arc::clone(&chamadas))),
+                conexao: conexao_janela,
+            },
         );
+
+        janela.detectar().await;
+        assert!(janela.esta_aberta());
+
+        aguardar_condicao(|| !janela.esta_aberta() && total_tempos_esgotados(&conexao_teste) == 1)
+            .await;
+
+        let severidade: String = conexao_teste
+            .query_row(
+                "SELECT severidade FROM eventos WHERE tipo_evento = ?1",
+                [TIPO_EVENTO_TEMPO_ESGOTADO],
+                |linha| linha.get(0),
+            )
+            .expect("ler severidade do Evento");
+        assert_eq!(severidade, "Informativo");
+        assert_eq!(chamadas.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(janela.registros_latencia().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn concluir_captura_com_fala_aciona_stt_e_cancela_timeout() {
+        let (conexao_teste, conexao_janela) = banco_compartilhado("com_fala");
+        let chamadas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (remetente_quadros, receptor) = mpsc::channel(16);
+        let prazo = Duration::from_millis(200);
+        let janela = JanelaEscuta::nova_com_configuracao(
+            receptor,
+            ConfiguracaoJanela {
+                duracao_timeout: prazo,
+                acionador_stt: Arc::new(AcionadorContador(Arc::clone(&chamadas))),
+                conexao: conexao_janela,
+            },
+        );
+
+        janela.detectar().await;
+        remetente_quadros
+            .send(QuadroAudio {
+                amostras: vec![9, 8, 7],
+            })
+            .await
+            .expect("canal aberto");
+        aguardar_quadros_processados(&janela, 1).await;
+        assert_eq!(janela.quadros_capturados().len(), 1);
+
+        janela.concluir_captura();
+
+        assert_eq!(janela.estado(), EstadoJanela::WakeWordAtivo);
+        assert_eq!(chamadas.load(std::sync::atomic::Ordering::SeqCst), 1);
+        tokio::time::sleep(prazo * 3).await;
+        assert_eq!(total_tempos_esgotados(&conexao_teste), 0);
+    }
+
+    #[tokio::test]
+    async fn sem_deteccao_nao_registra_timeout() {
+        let (conexao_teste, conexao_janela) = banco_compartilhado("sem_deteccao");
+        let chamadas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (_quadros, receptor) = mpsc::channel(16);
+        let janela = JanelaEscuta::nova_com_configuracao(
+            receptor,
+            ConfiguracaoJanela {
+                duracao_timeout: Duration::from_millis(50),
+                acionador_stt: Arc::new(AcionadorContador(Arc::clone(&chamadas))),
+                conexao: conexao_janela,
+            },
+        );
+
+        tokio::time::sleep(Duration::from_millis(150)).await;
+
+        assert!(!janela.esta_aberta());
+        assert_eq!(total_tempos_esgotados(&conexao_teste), 0);
+        assert_eq!(chamadas.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 }
