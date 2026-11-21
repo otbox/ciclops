@@ -10,6 +10,7 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
+use crate::ipc::consultas::Consultas;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -74,6 +75,40 @@ impl ProcessadorMensagens for ProcessadorPadrao {
             "Mensagem IPC válida recebida (sem handler de domínio)"
         );
         Vec::new()
+    }
+}
+
+/// Processador de domínio usado no bootstrap do Núcleo.
+///
+/// Encaminha `consultar_estado_estrutural` ao handler da tarefa 4.3, que **apenas lê**
+/// `servicos_monitorados`/`estado_servico` (nunca toca em `eventos`/`alertas`, cujo
+/// único escritor é o `Motor_Eventos`). As demais mensagens mantêm o comportamento de
+/// log do [`ProcessadorPadrao`].
+pub struct ProcessadorDominio {
+    consultas: Consultas,
+}
+
+impl ProcessadorDominio {
+    /// Cria o processador com o handler de consultas já configurado com a conexão
+    /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
+    pub fn new(consultas: Consultas) -> Self {
+        Self { consultas }
+    }
+}
+
+#[async_trait]
+impl ProcessadorMensagens for ProcessadorDominio {
+    async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
+        match &mensagem {
+            Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+            _ => {
+                debug!(
+                    ?mensagem,
+                    "Mensagem IPC válida recebida (sem handler de domínio)"
+                );
+                Vec::new()
+            }
+        }
     }
 }
 
