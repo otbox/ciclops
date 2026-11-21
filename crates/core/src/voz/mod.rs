@@ -6,5 +6,7 @@
 //! mesmo canal de quadros PCM16 16 kHz mono que este módulo expõe.
 
 pub mod captura;
+pub mod supervisor_sttd;
 
 pub use captura::*;
+pub use supervisor_sttd::*;
