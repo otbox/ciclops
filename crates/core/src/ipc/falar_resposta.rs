@@ -10,8 +10,9 @@
 //! tocar nos demais canais. Se a voz estiver desabilitada, o pedido é descartado
 //! com `tracing::debug!` e a resposta em texto permanece intacta (Requisito 15.5).
 //!
-//! A ligação deste efeito à fila real de `espeak-ng` acontece na tarefa 6.15;
-//! até lá o efeito é registrado num coletor falso (tarefa 6.12).
+//! O efeito é entregue à fila real de `espeak-ng` pelo `ProcessadorDominio` do
+//! servidor IPC (Task 3.21), que usa a **mesma** `FilaFala` do Motor_Eventos (Task 6.12).
+//! Os coletores falsos deste módulo continuam disponíveis para testes da regra pura.
 
 use crate::atencao::{AcoesEmitir, ModoOperacaoMemoria, modosup};
 use crate::modelo::{ModoOperacao, Severidade};
@@ -102,6 +103,7 @@ impl ColetorEfeitosFalso {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atencao::ModoOperacaoMemoria;
 
     #[test]
     fn normal_com_voz_produz_efeito() {

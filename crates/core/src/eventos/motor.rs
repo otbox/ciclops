@@ -17,6 +17,7 @@
 use crate::atencao::configuracao::{carregar_config_tipo_evento, resolver_debounce_segundos_opt};
 use crate::atencao::modo_operacao::ModoOperacaoMemoria;
 use crate::atencao::politica::{processar_evento, AcoesEmitir, Recuperacao};
+use crate::atencao::voz_habilitada::VozHabilitadaMemoria;
 use crate::dbus::notificacoes::{
     fechar_em_tarefa, notificar_em_tarefa, ErroNotificacao, NotificacaoParams, NotificationSink,
     ICONE_CRITICO, ICONE_RELEVANTE,
@@ -29,6 +30,7 @@ use crate::modelo::{
 use crate::persistencia::alertas::{
     atualizar_alerta, criar_alerta, registrar_notificacao, resolver_alertas, DadosNovoAlerta,
 };
+use crate::voz::tts::FilaFala;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension};
@@ -65,15 +67,39 @@ impl ProcessadorResultado for ProcessadorNulo {
     }
 }
 
-/// Sumidouro da Resposta_Falada (design seção 6.5): a fila serializada de `espeak-ng` da Task
-/// 6.12 ainda não existe neste worktree, então o motor depende apenas desta seam. Quando a fila
-/// real chegar, basta implementar esta trait encaminhando o texto para o `tokio::mpsc` consumido
-/// pela tarefa única de TTS — nenhuma linha da política ou do motor precisa mudar.
+/// Sumidouro da Resposta_Falada (design seção 6.5): o motor decide **se** fala (política +
+/// `CFGTIPO` + gate global de voz) e esta seam apenas **entrega** o texto. A implementação real
+/// é [`FilaFalaSumidouro`], que encaminha o texto ao `tokio::mpsc` consumido pela tarefa única de
+/// TTS; [`FalaFalsa`] é o sumidouro de teste e [`FalaNula`] o de desligamento explícito.
 pub trait SumidouroFala: Send + Sync {
     fn falar(&self, texto: &str);
 }
 
-/// Implementação padrão (sem áudio), usada quando a voz não foi ligada no bootstrap.
+/// Adaptador que liga a seam do motor à fila real de `espeak-ng` (design seção 6.5, Task 6.12).
+///
+/// É entrega pura: não consulta modo, tipo de Evento nem habilitação de voz — essas decisões já
+/// foram tomadas pela política e pelo motor antes de `falar` ser chamado. O único efeito aqui é
+/// `tokio::mpsc::send`, que nunca faz `spawn` nem bloqueia; falha de envio (consumidor encerrado)
+/// é logada e descartada, sem abortar o motor.
+pub struct FilaFalaSumidouro {
+    fila: FilaFala,
+}
+
+impl FilaFalaSumidouro {
+    pub fn novo(fila: FilaFala) -> Self {
+        Self { fila }
+    }
+}
+
+impl SumidouroFala for FilaFalaSumidouro {
+    fn falar(&self, texto: &str) {
+        if let Err(erro) = self.fila.falar(texto) {
+            error!(erro = ?erro, "falha ao enfileirar Resposta_Falada na fila de TTS");
+        }
+    }
+}
+
+/// Implementação sem áudio, usada por testes diretos e quando a fala não foi ligada no bootstrap.
 pub struct FalaNula;
 
 impl SumidouroFala for FalaNula {
@@ -116,11 +142,14 @@ impl NotificationSink for SemNotificacao {
 ///
 /// `notificacao` é o `NotificationSink` real (`NotificacaoZbus`, com fallback ao portal XDG) e
 /// `modo` é a mesma instância de `ModoOperacaoMemoria` usada pela bandeja — um clone compartilha
-/// o estado, sem `Mutex` novo sobre `AlertasAbertos`. `fala` é a seam da fila de TTS (seção 6.5).
+/// o estado, sem `Mutex` novo sobre `AlertasAbertos`. `fala` é a seam da fila de TTS (seção 6.5),
+/// ligada ao `FilaFala` real no bootstrap; `voz_habilitada` é o gate global de voz (Req 13.4),
+/// aplicado pelo motor antes de entregar qualquer texto ao sumidouro.
 pub struct EfeitosMotor {
     pub notificacao: Arc<dyn NotificationSink>,
     pub modo: ModoOperacaoMemoria,
     pub fala: Arc<dyn SumidouroFala>,
+    pub voz_habilitada: VozHabilitadaMemoria,
 }
 
 impl Default for EfeitosMotor {
@@ -129,6 +158,7 @@ impl Default for EfeitosMotor {
             notificacao: Arc::new(SemNotificacao),
             modo: ModoOperacaoMemoria::new(),
             fala: Arc::new(FalaNula),
+            voz_habilitada: VozHabilitadaMemoria::new(),
         }
     }
 }
@@ -544,9 +574,15 @@ impl MotorEventos {
         }
 
         if let Some(texto) = &acoes.resposta_falada {
-            // Req 6.3/13.4: o gate CFGTIPO já decidiu que a fala é permitida; a fila de TTS
-            // (Task 6.12) é quem aplica a habilitação global de voz ao consumir o texto.
-            self.efeitos.fala.falar(texto);
+            // Req 6.3/13.4: a política já aplicou MODOSUP e CFGTIPO (só Crítico com
+            // permite_resposta_falada chega aqui). Falta o gate global de voz, que pertence ao
+            // motor — a seam `SumidouroFala` continua sendo apenas entrega. Com a voz desligada
+            // nada é enfileirado e a resposta em texto/notificação permanece intacta (Req 15.5).
+            if self.efeitos.voz_habilitada.atual() {
+                self.efeitos.fala.falar(texto);
+            } else {
+                debug!("Resposta_Falada suprimida: voz desabilitada (Req 13.4/15.5)");
+            }
         }
 
         if let Some(recuperacao) = &acoes.recuperacao {
