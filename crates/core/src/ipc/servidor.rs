@@ -10,6 +10,7 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
+use crate::ipc::config_voz::ConfigVoz;
 use crate::ipc::consultas::Consultas;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
@@ -86,13 +87,18 @@ impl ProcessadorMensagens for ProcessadorPadrao {
 /// log do [`ProcessadorPadrao`].
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    config_voz: ConfigVoz,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
     /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
     pub fn new(consultas: Consultas) -> Self {
-        Self { consultas }
+        let config_voz = ConfigVoz::new(consultas.conexao());
+        Self {
+            consultas,
+            config_voz,
+        }
     }
 }
 
@@ -101,6 +107,22 @@ impl ProcessadorMensagens for ProcessadorDominio {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
         match &mensagem {
             Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+            Mensagem::ConsultarVoz { .. }
+            | Mensagem::ConsultarConfigVoz { .. }
+            | Mensagem::ConsultarPreferenciaVoz { .. }
+            | Mensagem::ObterVoz { .. }
+            | Mensagem::ObterConfigVoz { .. }
+            | Mensagem::LerVoz { .. }
+            | Mensagem::LerConfigVoz { .. }
+            | Mensagem::ConfigurarVoz { .. }
+            | Mensagem::ConfigurarConfigVoz { .. }
+            | Mensagem::DefinirVoz { .. }
+            | Mensagem::DefinirConfigVoz { .. }
+            | Mensagem::HabilitarVoz { .. }
+            | Mensagem::AlternarVoz { .. }
+            | Mensagem::ToggleVoz { .. }
+            | Mensagem::ConfigurarVozHabilitada { .. }
+            | Mensagem::DefinirVozHabilitada { .. } => self.config_voz.processar(&mensagem),
             _ => {
                 debug!(
                     ?mensagem,
