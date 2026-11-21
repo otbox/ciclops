@@ -9,9 +9,9 @@
 //! visual é criado aqui. Se a voz estiver desabilitada, o pedido é descartado
 //! com `tracing::debug!` e a resposta em texto permanece intacta (Requisito 15.5).
 //!
-//! A ligação deste efeito à fila real de `espeak-ng` acontece na tarefa 6.15;
-//! até lá o efeito é apenas devolvido ao chamador (coletor de efeitos falso nos
-//! testes).
+//! O efeito é entregue à fila real de `espeak-ng` pelo `ProcessadorDominio` do
+//! servidor IPC (Task 3.21), que usa a **mesma** `FilaFala` do Motor_Eventos.
+//! Os coletores falsos deste módulo continuam disponíveis para testes da regra pura.
 
 use crate::atencao::{AcoesEmitir, ModoOperacaoMemoria, modosup};
 use crate::modelo::{ModoOperacao, Severidade};
@@ -22,7 +22,7 @@ use tracing::debug;
 
 /// Efeito explícito produzido pelo handler de `falar_resposta` (design seção 8.4).
 /// Equivalente a `AcoesEmitir.resposta_falada`, mas como efeito único e direto
-/// para a fila de TTS (tarefa 6.15).
+/// para a fila de TTS compartilhada (design seção 6.5, Task 3.21).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcaoEmitir {
     /// Falar o texto dado via `espeak-ng` (fila serializada, seção 6.5).
@@ -212,7 +212,7 @@ pub use tratar_falar_resposta_acoes as processar_falar_resposta_acoes;
 pub use tratar_falar_resposta_acoes as handler_falar_resposta_acoes;
 
 // ---------------------------------------------------------------------------
-// Coletor de efeitos falso (para testes / até a fila real existir, tarefa 6.12).
+// Coletor de efeitos falso (para testes da regra pura; a entrega real usa a fila de TTS).
 // ---------------------------------------------------------------------------
 
 #[doc(hidden)]

@@ -16,6 +16,9 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 use tracing_subscriber::fmt::MakeWriter;
 
+/// Limite para a tarefa consumidora da fila drenar e terminar.
+const ESPERA_FILA: Duration = Duration::from_secs(5);
+
 /// Limite para esperar eventos que devem acontecer.
 const LIMIATE: Duration = Duration::from_secs(5);
 /// Janela curta para afirmar que um evento **não** aconteceu (sem dormir muito).
@@ -164,4 +167,203 @@ async fn test_invocacao_real_espeak_ng_stdin_pt_br() {
         .falar("Teste de síntese de voz do Ciclops em português".to_string())
         .await
         .expect("espeak-ng -v pt-br --stdin deve terminar com código 0 nesta máquina");
+}
+
+// ---------------------------------------------------------------------------
+// Task 3.21 — o handler `falar_resposta` e o Motor_Eventos partilham a MESMA fila.
+// ---------------------------------------------------------------------------
+
+use ciclops_core::atencao::{ModoOperacaoMemoria, VozHabilitadaMemoria};
+use ciclops_core::dbus::notificacoes::{FakeNotificacaoSink, NotificationSink};
+use ciclops_core::eventos::motor::{EfeitosMotor, FilaFalaSumidouro, MotorEventos};
+use ciclops_core::ipc::consultas::Consultas;
+use ciclops_core::ipc::servidor::{ProcessadorDominio, ProcessadorMensagens};
+use ciclops_core::modelo::{AlvoColeta, EstadoColetado, ModoOperacao, ResultadoColeta};
+use ciclops_core::persistencia::{abrir_conexao_memoria, obter_migracoes};
+use ciclops_ipc_proto::Mensagem;
+use rusqlite::Connection;
+use std::time::Instant;
+
+/// Processador IPC ligado a uma fila já existente, com modo/voz controlados pelo teste.
+fn processador_com_fila(
+    fila: ciclops_core::voz::tts::FilaFala,
+    modo: ModoOperacaoMemoria,
+    voz: VozHabilitadaMemoria,
+) -> ProcessadorDominio {
+    ProcessadorDominio::com_fala(
+        Consultas::com_conexao(abrir_conexao_memoria().unwrap()),
+        fila,
+        modo,
+        voz,
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn falar_resposta_reaches_the_same_queue() {
+    let (falador, _inicios) = FaladorFalso::novo();
+    let (fila, tarefa_fala) = criar_fila_com_falador(falador.clone());
+    let voz = VozHabilitadaMemoria::new();
+    voz.definir(true); // o gate global é explícito no teste, não depende do padrão
+    let processador = processador_com_fila(fila.clone(), ModoOperacaoMemoria::new(), voz);
+
+    let respostas = processador
+        .processar(Mensagem::FalarResposta {
+            id: "r1".to_string(),
+            texto: "resposta direta".to_string(),
+        })
+        .await;
+    assert!(respostas.is_empty(), "falar_resposta não responde ao cliente");
+
+    drop(processador);
+    drop(fila);
+    timeout(ESPERA_FILA, tarefa_fala).await.unwrap().unwrap();
+    assert_eq!(
+        falador.registro(),
+        vec![
+            RegistroFala::Inicio("resposta direta".to_string()),
+            RegistroFala::Fim("resposta direta".to_string()),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn falar_resposta_suprimida_por_voz_ou_modo_nao_entra_na_fila() {
+    let (falador, _inicios) = FaladorFalso::novo();
+    let (fila, tarefa_fala) = criar_fila_com_falador(falador.clone());
+
+    // Voz desabilitada: nada é enfileirado (Req 15.5).
+    let voz = VozHabilitadaMemoria::new();
+    voz.definir(false);
+    let processador = processador_com_fila(fila.clone(), ModoOperacaoMemoria::new(), voz);
+    let _ = processador
+        .processar(Mensagem::FalarResposta {
+            id: "r2".to_string(),
+            texto: "voz desligada".to_string(),
+        })
+        .await;
+    drop(processador);
+
+    // Concentração suprime a resposta direta (tratada como Relevante para fins de TTS).
+    // A voz fica habilitada para isolar a supressão pelo modo.
+    let modo = ModoOperacaoMemoria::new();
+    modo.definir(ModoOperacao::Concentracao);
+    let voz = VozHabilitadaMemoria::new();
+    voz.definir(true);
+    let processador = processador_com_fila(fila.clone(), modo, voz);
+    let _ = processador
+        .processar(Mensagem::FalarResposta {
+            id: "r3".to_string(),
+            texto: "modo concentracao".to_string(),
+        })
+        .await;
+    drop(processador);
+    drop(fila);
+
+    timeout(ESPERA_FILA, tarefa_fala).await.unwrap().unwrap();
+    assert!(
+        falador.registro().is_empty(),
+        "nem voz desabilitada nem supressão pelo modo podem enfileirar fala"
+    );
+}
+
+/// Banco em memória com cache compartilhado para o teste que mistura Motor_Eventos e IPC.
+fn banco_compartilhado(nome: &str) -> (Connection, Connection) {
+    let uri = format!("file:ciclops_321_{nome}?mode=memory&cache=shared");
+    let mut teste = Connection::open(&uri).unwrap();
+    teste.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    obter_migracoes().to_latest(&mut teste).unwrap();
+    let motor = Connection::open(&uri).unwrap();
+    motor.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    (teste, motor)
+}
+
+/// Aceite (c) reforçado: os dois produtores (motor e `falar_resposta`) usam a mesma fila, e a
+/// serialização vale também entre eles — o texto do IPC só começa quando a fala do motor termina.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn motor_e_ipc_compartilham_fila_e_serializam_falas() {
+    const SERVICO_ID: i64 = 210;
+    let (liberar_primeira, primeiro_gate) = oneshot::channel();
+    let (falador, mut inicios) = FaladorFalso::novo();
+    let falador = falador.com_gate(primeiro_gate);
+    let (fila, tarefa_fala) = criar_fila_com_falador(falador.clone());
+
+    // Motor com o efeito falado ligado à MESMA fila usada pelo IPC.
+    let (conn, conn_motor) = banco_compartilhado("mesma_fila");
+    conn.execute(
+        "INSERT INTO servicos_monitorados
+            (id, nome, tipo_verificacao, alvo_json, intervalo_segundos, timeout_segundos, criado_em)
+         VALUES (?1, 'nginx', 'processo', ?2, 60, 10, '2026-01-01T00:00:00Z')",
+        rusqlite::params![
+            SERVICO_ID,
+            serde_json::to_string(&AlvoColeta::Processo {
+                nome_ou_pid: "nginx".into(),
+            })
+            .unwrap()
+        ],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE config_tipo_evento SET severidade_padrao = 'Critico' WHERE tipo_evento = 'queda_servico'",
+        [],
+    )
+    .unwrap();
+
+    let voz = VozHabilitadaMemoria::new();
+    voz.definir(true);
+    let efeitos = EfeitosMotor {
+        notificacao: Arc::new(FakeNotificacaoSink::default()) as Arc<dyn NotificationSink>,
+        modo: ModoOperacaoMemoria::new(),
+        fala: Arc::new(FilaFalaSumidouro::novo(fila.clone())),
+        voz_habilitada: voz.clone(),
+    };
+    let (remetente, receptor) = tokio::sync::mpsc::channel::<ResultadoColeta>(4);
+    remetente
+        .send(ResultadoColeta {
+            servico_id: SERVICO_ID,
+            tipo_verificacao: "processo",
+            resultado: Ok(EstadoColetado::ComProblema {
+                motivo: "nginx fora".to_string(),
+            }),
+            coletado_em: Instant::now(),
+        })
+        .await
+        .unwrap();
+    drop(remetente);
+    let mut motor = MotorEventos::com_efeitos(conn_motor, efeitos);
+    motor.executar(receptor).await;
+
+    let texto_motor =
+        format!("Alerta crítico: queda_servico para o serviço Some({SERVICO_ID})");
+    assert_eq!(
+        timeout(ESPERA_FILA, inicios.recv()).await.unwrap().unwrap(),
+        texto_motor,
+        "a fala do Evento Crítico começa primeiro"
+    );
+
+    // Enquanto a primeira fala está travada no gate, o IPC enfileira a resposta direta.
+    let processador = processador_com_fila(fila.clone(), ModoOperacaoMemoria::new(), voz);
+    let _ = processador
+        .processar(Mensagem::FalarResposta {
+            id: "r4".to_string(),
+            texto: "resposta via ipc".to_string(),
+        })
+        .await;
+    assert!(
+        timeout(Duration::from_millis(150), inicios.recv()).await.is_err(),
+        "a resposta do IPC não pode começar antes de a fala do motor terminar"
+    );
+    assert_eq!(falador.max_concorrencia(), 1);
+
+    liberar_primeira.send(()).unwrap();
+    assert_eq!(
+        timeout(ESPERA_FILA, inicios.recv()).await.unwrap().unwrap(),
+        "resposta via ipc",
+        "a resposta do IPC usa a mesma fila e só fala depois"
+    );
+
+    drop(processador);
+    drop(motor);
+    drop(fila);
+    timeout(ESPERA_FILA, tarefa_fala).await.unwrap().unwrap();
+    assert_eq!(falador.max_concorrencia(), 1, "uma única fala por vez, sempre");
 }

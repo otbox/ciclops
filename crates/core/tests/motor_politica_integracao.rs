@@ -15,19 +15,24 @@ mod apoio;
 
 use apoio::servicos_teste::inserir_servico_teste;
 use chrono::{Duration as ChronoDuration, Utc};
-use ciclops_core::atencao::ModoOperacaoMemoria;
+use ciclops_core::atencao::{ModoOperacaoMemoria, VozHabilitadaMemoria};
 use ciclops_core::dbus::notificacoes::{
     ErroNotificacao, FakeNotificacaoSink, NotificationSink, ICONE_CRITICO,
 };
 use ciclops_core::eventos::motor::{
-    EfeitosMotor, FalaFalsa, MotorEventos, SumidouroFala,
+    EfeitosMotor, FalaFalsa, FilaFalaSumidouro, MotorEventos, SumidouroFala,
 };
 use ciclops_core::modelo::{AlvoColeta, EstadoColetado, ResultadoColeta};
 use ciclops_core::persistencia::obter_migracoes;
+use ciclops_core::voz::tts::{criar_fila_com_falador, FaladorFalso, RegistroFala};
 use rusqlite::{params, Connection};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+use tokio::time::timeout;
+
+/// Limite para a tarefa consumidora da fila drenar e terminar.
+const LIMIATE_FALA: Duration = Duration::from_secs(5);
 
 /// Banco em memória com cache compartilhado: o motor toma posse de uma conexão e o teste mantém
 /// outra para semear e inspecionar `alertas`/`eventos`.
@@ -142,10 +147,13 @@ async fn queda_repetida_e_recuperacao_persistem_e_entregam_efeitos() {
 
     let sink = FakeNotificacaoSink::default();
     let fala = FalaFalsa::default();
+    let voz_habilitada = VozHabilitadaMemoria::new();
+    voz_habilitada.definir(true);
     let efeitos = EfeitosMotor {
         notificacao: Arc::new(sink.clone()) as Arc<dyn NotificationSink>,
         modo: ModoOperacaoMemoria::new(),
         fala: Arc::new(fala.clone()) as Arc<dyn SumidouroFala>,
+        voz_habilitada,
     };
 
     let motor = executar_motor(
@@ -309,4 +317,87 @@ async fn falha_de_notificacao_nao_aborta_o_consumidor() {
     assert_eq!(marcados, 2, "a falha da notificação não impede a persistência");
     assert_eq!(sink.registro().len(), 2);
     assert_eq!(motor.alertas_abertos().len(), 2);
+}
+
+/// Prepara um banco com `queda_servico` Crítica e um falador falso ligado à fila real de TTS
+/// através da seam do motor (Task 3.21). Devolve também o `FaladorFalso` para observação.
+fn preparar_com_fila_real(
+    nome: &str,
+    servico_id: i64,
+    voz_habilitada: bool,
+) -> (
+    Connection,
+    Connection,
+    FakeNotificacaoSink,
+    FaladorFalso,
+    tokio::task::JoinHandle<()>,
+    EfeitosMotor,
+) {
+    let (conn, conn_motor) = abrir_banco_compartilhado(nome);
+    inserir_servico(&conn, servico_id);
+    conn.execute(
+        "UPDATE config_tipo_evento SET severidade_padrao = 'Critico' WHERE tipo_evento = 'queda_servico'",
+        [],
+    )
+    .expect("tornar a queda Crítica");
+
+    let (falador, _inicios) = FaladorFalso::novo();
+    let (fila, tarefa_fala) = criar_fila_com_falador(falador.clone());
+    let sink = FakeNotificacaoSink::default();
+    let voz = VozHabilitadaMemoria::new();
+    voz.definir(voz_habilitada);
+
+    let efeitos = EfeitosMotor {
+        notificacao: Arc::new(sink.clone()) as Arc<dyn NotificationSink>,
+        modo: ModoOperacaoMemoria::new(),
+        fala: Arc::new(FilaFalaSumidouro::novo(fila)),
+        voz_habilitada: voz,
+    };
+    (conn, conn_motor, sink, falador, tarefa_fala, efeitos)
+}
+
+/// Aceite (a): um Evento Crítico com voz habilitada coloca o texto na fila real. O falador falso
+/// observa a fala sem abrir `espeak-ng`; a notificação visual continua sendo entregue (Req 6.3).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn evento_critico_com_voz_habilitada_fala_pela_fila_real() {
+    const SERVICO_ID: i64 = 205;
+    let (_conn, conn_motor, sink, falador, tarefa_fala, efeitos) =
+        preparar_com_fila_real("voz_habilitada", SERVICO_ID, true);
+
+    let motor = executar_motor(conn_motor, efeitos, vec![queda(SERVICO_ID, "nginx fora")]).await;
+    drop(motor); // solta o clone da alça da fila guardado na seam
+    timeout(LIMIATE_FALA, tarefa_fala).await.unwrap().unwrap();
+
+    let texto = format!("Alerta crítico: queda_servico para o serviço Some({SERVICO_ID})");
+    assert_eq!(
+        falador.registro(),
+        vec![RegistroFala::Inicio(texto.clone()), RegistroFala::Fim(texto)],
+        "a Resposta_Falada do Evento Crítico deve chegar à fila e ser falada uma vez"
+    );
+    assert_eq!(falador.max_concorrencia(), 1);
+    assert_eq!(sink.registro().len(), 1, "a notificação visual permanece (Req 6.3)");
+}
+
+/// Aceite (b): com a voz desabilitada nada é enfileirado, e a resposta em texto/notificação e a
+/// persistência do Alerta permanecem intactas (Req 13.4/15.5).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn evento_critico_com_voz_desabilitada_nao_fala_mas_notifica() {
+    const SERVICO_ID: i64 = 206;
+    let (conn, conn_motor, sink, falador, tarefa_fala, efeitos) =
+        preparar_com_fila_real("voz_desabilitada", SERVICO_ID, false);
+
+    let motor = executar_motor(conn_motor, efeitos, vec![queda(SERVICO_ID, "nginx fora")]).await;
+    drop(motor);
+    timeout(LIMIATE_FALA, tarefa_fala).await.unwrap().unwrap();
+
+    assert!(falador.registro().is_empty(), "voz desabilitada: nenhum item na fila");
+    assert_eq!(
+        sink.registro().len(),
+        1,
+        "a resposta em texto/notificação permanece intacta (Req 15.5)"
+    );
+    let alertas: i64 = conn
+        .query_row("SELECT COUNT(*) FROM alertas", [], |linha| linha.get(0))
+        .expect("contar Alertas");
+    assert_eq!(alertas, 1, "o gate de voz não interfere na persistência do Alerta");
 }

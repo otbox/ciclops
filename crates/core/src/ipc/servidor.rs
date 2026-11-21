@@ -10,7 +10,10 @@
 //! sem derrubar a conexão, o laço de `accept` ou o processo (design seção 12, tabela
 //! "Mensagens IPC recebidas pelo Núcleo").
 
+use crate::atencao::{ModoOperacaoMemoria, VozHabilitadaMemoria};
 use crate::ipc::consultas::Consultas;
+use crate::ipc::falar_resposta::{tratar_falar_resposta, AcaoEmitir};
+use crate::voz::tts::FilaFala;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -78,21 +81,55 @@ impl ProcessadorMensagens for ProcessadorPadrao {
     }
 }
 
+/// Entrega falada das respostas diretas (Req 7.5/15.5): usa a **mesma** [`FilaFala`] do
+/// Motor_Eventos — nunca uma segunda fila (seção 6.5). A decisão de falar fica no handler puro
+/// ([`tratar_falar_resposta`]); aqui só encaminhamos o efeito ao canal compartilhado.
+struct FalaIpc {
+    fila: FilaFala,
+    modo: ModoOperacaoMemoria,
+    voz_habilitada: VozHabilitadaMemoria,
+}
+
 /// Processador de domínio usado no bootstrap do Núcleo.
 ///
 /// Encaminha `consultar_estado_estrutural` ao handler da tarefa 4.3, que **apenas lê**
 /// `servicos_monitorados`/`estado_servico` (nunca toca em `eventos`/`alertas`, cujo
-/// único escritor é o `Motor_Eventos`). As demais mensagens mantêm o comportamento de
-/// log do [`ProcessadorPadrao`].
+/// único escritor é o `Motor_Eventos`). `falar_resposta` consulta o Modo_Operação vigente e a
+/// habilitação global de voz e, se permitido, envia o texto à fila de TTS compartilhada — sem
+/// criar `Evento`, `Alerta` ou notificação visual e sem responder ao cliente (a resposta em
+/// texto continua sendo entregue pelo cliente, Req 15.5).
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    fala: Option<FalaIpc>,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
-    /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
+    /// SQLite compartilhada (a mesma injetada no resto do Núcleo). Sem fala ligada: preserva a
+    /// assinatura usada pelos testes do socket e pelo bootstrap que não habilitou TTS.
     pub fn new(consultas: Consultas) -> Self {
-        Self { consultas }
+        Self {
+            consultas,
+            fala: None,
+        }
+    }
+
+    /// Bootstrap com TTS: liga `falar_resposta` à fila real de `espeak-ng` (Task 3.21). Os clones
+    /// de `fila`, `modo` e `voz_habilitada` são os mesmos usados pelo Motor_Eventos/bandeja.
+    pub fn com_fala(
+        consultas: Consultas,
+        fila: FilaFala,
+        modo: ModoOperacaoMemoria,
+        voz_habilitada: VozHabilitadaMemoria,
+    ) -> Self {
+        Self {
+            consultas,
+            fala: Some(FalaIpc {
+                fila,
+                modo,
+                voz_habilitada,
+            }),
+        }
     }
 }
 
@@ -101,6 +138,21 @@ impl ProcessadorMensagens for ProcessadorDominio {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
         match &mensagem {
             Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+            Mensagem::FalarResposta { .. } => {
+                if let Some(fala) = &self.fala {
+                    if let Some(AcaoEmitir::FalarTexto(texto)) =
+                        tratar_falar_resposta(&mensagem, &fala.modo, fala.voz_habilitada.atual())
+                    {
+                        if let Err(erro) = fala.fila.falar(texto) {
+                            error!(
+                                erro = ?erro,
+                                "falha ao enfileirar Resposta_Falada de falar_resposta"
+                            );
+                        }
+                    }
+                }
+                Vec::new()
+            }
             _ => {
                 debug!(
                     ?mensagem,
