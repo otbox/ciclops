@@ -11,6 +11,8 @@
 //! "Mensagens IPC recebidas pelo Núcleo").
 
 use crate::ipc::consultas::Consultas;
+use crate::ipc::treino_palavra_chave::TreinoPalavraChave;
+use crate::voz::wakeword::MotorWakeWord;
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
 use serde_json::Value;
@@ -19,7 +21,7 @@ use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream as UnixStreamSincrono;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
@@ -86,29 +88,57 @@ impl ProcessadorMensagens for ProcessadorPadrao {
 /// log do [`ProcessadorPadrao`].
 pub struct ProcessadorDominio {
     consultas: Consultas,
+    treino: TreinoPalavraChave,
 }
 
 impl ProcessadorDominio {
     /// Cria o processador com o handler de consultas já configurado com a conexão
     /// SQLite compartilhada (a mesma injetada no resto do Núcleo).
     pub fn new(consultas: Consultas) -> Self {
-        Self { consultas }
+        Self {
+            consultas,
+            treino: TreinoPalavraChave::new(),
+        }
+    }
+
+    /// Cria o processador com um handler de treino explícito (permite recarregar
+    /// o motor de wake word em execução após o treino).
+    pub fn com_treino(consultas: Consultas, treino: TreinoPalavraChave) -> Self {
+        Self { consultas, treino }
+    }
+
+    /// Cria o processador ligando um motor de wake word compartilhado.
+    pub fn com_motor(consultas: Consultas, motor: Arc<Mutex<MotorWakeWord>>) -> Self {
+        Self {
+            consultas,
+            treino: TreinoPalavraChave::com_motor(motor),
+        }
     }
 }
 
 #[async_trait]
 impl ProcessadorMensagens for ProcessadorDominio {
     async fn processar(&self, mensagem: Mensagem) -> Vec<Mensagem> {
-        match &mensagem {
-            Mensagem::ConsultarEstadoEstrutural { .. } => self.consultas.processar(&mensagem),
+        let consultas = self.consultas.clone();
+        let treino = self.treino.clone();
+        let mensagem_clonada = mensagem.clone();
+
+        // O treino é CPU-bound: roda fora do caminho crítico do runtime tokio
+        // (e do consumidor do motor) via spawn_blocking.
+        let resultado = tokio::task::spawn_blocking(move || match &mensagem_clonada {
+            Mensagem::ConsultarEstadoEstrutural { .. } => consultas.processar(&mensagem_clonada),
+            Mensagem::TreinarPalavraChave { .. } => treino.processar(&mensagem_clonada),
             _ => {
                 debug!(
-                    ?mensagem,
+                    ?mensagem_clonada,
                     "Mensagem IPC válida recebida (sem handler de domínio)"
                 );
                 Vec::new()
             }
-        }
+        })
+        .await;
+
+        resultado.unwrap_or_default()
     }
 }
 

@@ -6,6 +6,7 @@ use ciclops_core::ipc::consultas::Consultas;
 use ciclops_core::ipc::servidor::{
     caminho_socket_padrao, ProcessadorDominio, ProcessadorMensagens, ServidorIpc,
 };
+use ciclops_core::ipc::treino_palavra_chave::TreinoPalavraChave;
 use ciclops_core::modelo::{AlvoColeta, ResultadoColeta};
 use ciclops_core::persistencia;
 use chrono::Utc;
@@ -57,12 +58,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         // 1.2 Wake word (design seção 4): o motor vive no Núcleo e carrega o blob
         // `~/.local/share/ciclops/wakeword.model` automaticamente no bootstrap,
         // quando o Usuário já treinou a Palavra_Chave. Sem processo extra, sem FFI.
-        let _motor_wakeword = ciclops_core::voz::wakeword::MotorWakeWord::novo()?;
-        info!(
-            modelo_carregado = _motor_wakeword.modelo_carregado(),
-            caminho = %_motor_wakeword.caminho_modelo().display(),
-            "Motor de wake word inicializado (modelo carregado automaticamente quando presente)"
-        );
+        let motor_wakeword = std::sync::Arc::new(std::sync::Mutex::new(
+            ciclops_core::voz::wakeword::MotorWakeWord::novo()?,
+        ));
+        {
+            let guard = motor_wakeword.lock().unwrap();
+            info!(
+                modelo_carregado = guard.modelo_carregado(),
+                caminho = %guard.caminho_modelo().display(),
+                "Motor de wake word inicializado (modelo carregado automaticamente quando presente)"
+            );
+        }
 
         // 2. Capacidade 1: Verificação honesta do ambiente ao iniciar (Requisito 1)
         let servicos = {
@@ -135,8 +141,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         // `eventos`/`alertas` continua sendo o Motor_Eventos (design seção 5.1).
         let caminho_socket = caminho_socket_padrao();
         let servidor_ipc = ServidorIpc::bind(&caminho_socket)?;
-        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::new(
+        let treino = TreinoPalavraChave::com_motor(motor_wakeword.clone());
+        let processador: Arc<dyn ProcessadorMensagens> = Arc::new(ProcessadorDominio::com_treino(
             Consultas::new(conn_arc.clone()),
+            treino,
         ));
         let tarefa_ipc = tokio::spawn(servidor_ipc.aceitar_conexoes(processador));
         info!(
