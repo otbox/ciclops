@@ -1,0 +1,8 @@
+Ciclops-rustpotter contains vendored code from:
+
+  rustpotter 3.0.2 — https://github.com/GiviMAD/rustpotter
+  Copyright 2023 Miguel Álvarez Díez <miguelwork92@gmail.com>
+  Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modifications: the candle-based neural-network backend was removed; the
+DTW/MFCC "Wakeword Reference" implementation is unchanged.
