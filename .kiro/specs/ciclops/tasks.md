@@ -470,7 +470,13 @@ A ordem segue exatamente a "Prioridade do MVP" de `requirements.md`: (1) verific
     - Design: seção 8.4 (passos 6–7: texto primeiro, fala opcional), seção 6.5 (fila de TTS), seção 26 (decisão posterior).
     - Arquivos: `crates/quickbar/src/fluxo_consulta.rs`, `crates/console/src-tauri/src/historico.rs` ou handler equivalente da resposta, testes em ambos.
     - Pronto: depois de exibir o texto da resposta (passo 6), o cliente envia `falar_resposta` com **exatamente** o texto exibido, pelo mesmo socket já aberto; a resposta continua visível mesmo se a fala for suprimida pelo modo (Concentração/Silencioso) ou pela voz desabilitada. Teste de integração com o Núcleo real e `NotificationSink`/TTS falsos cobre: Normal + voz habilitada → texto exibido e um item na fila de TTS; Concentração → texto exibido e nenhum item na fila; voz desabilitada → texto exibido e nenhum item na fila; comando por voz (Requisito 5.4) usa o mesmo caminho do comando digitado (Requisito 9.3).
-  - [ ] 6.16 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
+  - [ ] 6.16 Ligar o supervisor do `ciclops-sttd` ao fluxo de voz do Núcleo
+    - Requisito: 5.3, 5.4, 14.6 (o RSS volta à faixa de repouso em até 10 s após o fim do comando).
+    - Design: seção 6.3 (o `spawn` do filho, o handshake como sinal de "pronto"), seção 6.4 (as transições `JanelaEscuta → SttCarregando → SttAtivo → SttDescarregando → WakeWordAtivo`).
+    - Origem: tarefa acrescentada durante a execução — o supervisor (Task 6.8) e o laço de detecção (Task 6.4) existem, mas o **Núcleo ainda não faz `spawn` do `ciclops-sttd` por conta própria**: o teste da Task 7.4 precisou enviar o comando sintético direto ao binário real pelo protocolo real, porque não existe caminho no Núcleo que dispare o spawn a partir da captura do comando de voz.
+    - Arquivos: `crates/core/src/voz/supervisor_sttd.rs`, `crates/core/src/voz/janela_escuta.rs` (o disparo), `crates/core/src/main.rs` (a ligação).
+    - Pronto: ao fim da janela de escuta com comando capturado, o **Núcleo** faz `spawn` do `ciclops-sttd`, aguarda o handshake (o "pronto" é o handshake, nunca o instante do `spawn`), envia o áudio capturado e recebe a transcrição; a transcrição entra no mesmo fluxo de texto do quickbar (Requisito 5.4); sem comando capturado, **nenhum** `spawn` acontece; o encerramento por ociosidade (Task 6.9) devolve o RSS à faixa de repouso em até 10 s (Req 14.6). Teste de integração: um comando sintético percorre o caminho real do Núcleo (captura → spawn → handshake → áudio → texto), com o `ciclops-sttd` de teste devolvendo texto fixo.
+  - [ ] 6.17 Checkpoint — garantir que todos os testes passam, perguntar ao usuário se houver dúvida.
 
 ---
 
