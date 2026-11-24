@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ciclops — Histórico</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; padding: 2rem; background: #11151c; color: #e6edf3; }
+      h1 { font-size: 1.5rem; font-weight: 600; }
+      p { color: #9fb0c3; }
+      p.intro { max-width: 64ch; }
+      main { max-width: 1100px; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+      th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #2a3342; vertical-align: top; }
+      th { color: #9fb0c3; font-weight: 600; white-space: nowrap; }
+      td.contagem { text-align: right; font-variant-numeric: tabular-nums; }
+      .severidade-Critico { color: #ff7b72; }
+      .severidade-Relevante { color: #e3b341; }
+      .nota { color: #9fb0c3; margin: 0.75rem 0; }
+      .erro { color: #f78c6b; }
+      .navegacao { margin-top: 1rem; }
+      .navegacao a { color: #9fb0c3; text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <h1>Histórico</h1>
+      <p class="intro">
+        Registro_Eventos do Núcleo (Requisito 4.1): Serviço/origem, Coletor, tipo de
+        Evento, Severidade, hora e se gerou Alerta. A contagem exibida é a contagem
+        atual do Alerta agrupador, resolvida pelo Núcleo no JOIN entre `eventos` e
+        `alertas` — nunca um valor congelado na criação do Evento.
+      </p>
+      <div class="navegacao">
+        <a href="index.html">Voltar ao Console</a>
+      </div>
+      <main id="app">Carregando…</main>
+    </div>
+    <script>
+      (function () {
+        "use strict";
+
+        const app = document.getElementById("app");
+        const internals = window.__TAURI_INTERNALS__;
+
+        if (!internals) {
+          app.textContent =
+            "A API do Tauri não está disponível nesta janela; abra-a pelo Console.";
+          return;
+        }
+
+        function invocar(comando, args) {
+          return internals.invoke(comando, args);
+        }
+
+        function criarNo(pai, tipo, classes) {
+          const no = document.createElement(tipo);
+          if (classes) no.className = classes;
+          pai.appendChild(no);
+          return no;
+        }
+
+        function renderErro(mensagem) {
+          app.textContent = "";
+          criarNo(app, "p", "erro").textContent = mensagem;
+        }
+
+        function celula(texto, classes) {
+          const td = document.createElement("td");
+          td.textContent = texto;
+          if (classes) td.className = classes;
+          return td;
+        }
+
+        function render(eventos) {
+          app.textContent = "";
+          if (!eventos || eventos.length === 0) {
+            criarNo(app, "p").textContent = "Nenhum evento registrado.";
+            return;
+          }
+
+          const tabela = criarNo(app, "table");
+          const cabecalho = criarNo(tabela, "thead");
+          const linhaCabecalho = criarNo(cabecalho, "tr");
+          for (const titulo of [
+            "Serviço/origem",
+            "Coletor",
+            "Tipo de Evento",
+            "Severidade",
+            "Hora",
+            "Gerou Alerta",
+            "Contagem (Alerta)",
+          ]) {
+            criarNo(linhaCabecalho, "th").textContent = titulo;
+          }
+
+          const corpo = criarNo(tabela, "tbody");
+          for (const evento of eventos) {
+            const linha = criarNo(corpo, "tr");
+            linha.appendChild(celula(evento.servico || "—"));
+            linha.appendChild(celula(evento.coletor_tipo || "—"));
+            linha.appendChild(celula(evento.tipo_evento || "—"));
+            linha.appendChild(
+              celula(evento.severidade || "—", "severidade-" + evento.severidade)
+            );
+            linha.appendChild(celula(evento.ocorrido_em || "—"));
+            linha.appendChild(celula(evento.gerou_alerta ? "Sim" : "Não"));
+            // `contagem` ausente no JSON (Evento sem Alerta) chega como undefined.
+            const contagem =
+              evento.contagem === undefined || evento.contagem === null
+                ? "—"
+                : String(evento.contagem);
+            linha.appendChild(celula(contagem, "contagem"));
+          }
+
+          const nota = criarNo(app, "p", "nota");
+          nota.textContent = eventos.length + " evento(s) registrado(s).";
+        }
+
+        async function carregar() {
+          let resp;
+          try {
+            resp = await invocar("carregar_historico");
+          } catch (erro) {
+            renderErro(erro && erro.message ? erro.message : String(erro));
+            return;
+          }
+          if (resp && resp.tipo === "erro") {
+            renderErro(resp.mensagem);
+            return;
+          }
+          render(resp && resp.eventos);
+        }
+
+        carregar();
+      })();
+    </script>
+  </body>
+</html>
