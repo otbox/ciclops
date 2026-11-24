@@ -1,6 +1,7 @@
 pub mod config_voz;
 pub mod consultas;
 pub mod falar_resposta;
+pub mod historico;
 pub mod permissoes;
 pub mod servidor;
 

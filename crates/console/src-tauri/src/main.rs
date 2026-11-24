@@ -23,6 +23,10 @@ use ciclops_ipc_proto::{caminho_socket, Mensagem};
 use tauri::{Manager, RunEvent, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+/// Backend da tela de histórico (tarefa 5.2) — o comando que pede o
+/// `Registro_Eventos` ao Núcleo pelo mesmo socket das demais consultas.
+mod historico;
+
 /// Conexão NDJSON com o Núcleo, mantida viva enquanto a janela está aberta.
 /// O campo não é lido neste esqueleto: sua única função é manter o socket
 /// aberto (e derrubá-lo quando o processo sai).
@@ -101,7 +105,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             listar_permissoes,
-            desabilitar_integracao
+            desabilitar_integracao,
+            historico::carregar_historico
         ])
         .build(tauri::generate_context!())
         .expect("erro ao construir o ciclops-console")

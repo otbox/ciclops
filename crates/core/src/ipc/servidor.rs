@@ -20,6 +20,7 @@ use crate::coletores::registro::RegistroColetores;
 use crate::ipc::config_voz::ConfigVoz;
 use crate::ipc::consultas::Consultas;
 use crate::ipc::falar_resposta::{tratar_falar_resposta, ColetorEfeitosFalso};
+use crate::ipc::historico::listar_historico;
 use crate::ipc::permissoes::{desabilitar_integracao, listar_permissoes};
 use async_trait::async_trait;
 use ciclops_ipc_proto::Mensagem;
@@ -64,7 +65,10 @@ pub trait ProcessadorMensagens: Send + Sync {
 /// (`listar_permissoes`, `desabilitar_integracao` — tarefa 5.11) são encaminhados ao
 /// handler em `ipc::permissoes`: a lista reflete `integracoes_habilitadas` (leitura)
 /// e a desabilitação escreve `habilitado = 0` nela, com efeito na próxima despacho
-/// (gate em `RegistroColetores::despachar`). As demais mensagens apenas
+/// (gate em `RegistroColetores::despachar`). O pedido de histórico
+/// (`listar_historico` — tarefa 5.2) é encaminhado ao handler em `ipc::historico`,
+/// que **apenas lê** `eventos`/`alertas` e devolve a contagem atual do Alerta
+/// agrupador. As demais mensagens apenas
 /// geram um `debug!` e não produzem resposta.
 pub struct ProcessadorDominio {
     consultas: Consultas,
@@ -160,6 +164,14 @@ impl ProcessadorMensagens for ProcessadorDominio {
                 let conn = self.consultas.conexao();
                 let conn = conn.lock().unwrap();
                 vec![desabilitar_integracao(&conn, id, tipo_verificacao)]
+            }
+            // Histórico (5.2): o Registro_Eventos é lido (nunca escrito) e a
+            // contagem do Alerta agrupador sai do próprio banco, no `JOIN` entre
+            // `eventos` e `alertas` (design seção 5.2, caminho 2).
+            Mensagem::ListarHistorico { id } => {
+                let conn = self.consultas.conexao();
+                let conn = conn.lock().unwrap();
+                vec![listar_historico(&conn, id)]
             }
             _ => {
                 debug!(

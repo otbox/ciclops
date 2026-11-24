@@ -8,8 +8,8 @@
 //! Cada mensagem tem o campo discriminador `tipo`; as mensagens cliente→servidor
 //! (`comando_texto`, `comando_voz_transcrito`, `falar_resposta`,
 //! `consultar_estado_estrutural`, `consulta_contexto`, `treinar_palavra_chave`,
-//! `listar_permissoes`, `desabilitar_integracao`, `erro`) carregam um `id` que
-//! correlaciona pedido/resposta.
+//! `listar_permissoes`, `desabilitar_integracao`, `listar_historico`, `erro`)
+//! carregam um `id` que correlaciona pedido/resposta.
 //!
 //! Crate compartilhada por `ciclops-core`, `ciclops-quickbar` e `ciclops-console`
 //! (design seção 1.1), por isso é **dados puros** (`serde`/`serde_json`): nenhuma
@@ -146,6 +146,37 @@ pub struct Evento {
     pub ocorrido_em: String,
 }
 
+/// Uma linha do Registro_Eventos exibida pela tela de histórico do Console
+/// (Requisito 4.1, design seções 9.2 e 5.2).
+///
+/// A `contagem` é a contagem **atual** do Alerta agrupador, resolvida no Núcleo pelo
+/// `JOIN` entre `eventos` e `alertas` (`alertas.evento_origem_id = eventos.id`):
+/// nunca um valor congelado na criação do Evento. Eventos que não pertencem a
+/// nenhum Alerta vêm com `contagem = None`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventoHistorico {
+    /// Identificador do Evento no Registro_Eventos (`eventos.id`).
+    pub id: i64,
+    /// Serviço_Monitorado de origem (`servicos_monitorados.nome`); `None` quando o
+    /// Evento não está associado a nenhum serviço.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub servico: Option<String>,
+    /// Coletor que gerou o Evento (`eventos.coletor_tipo`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coletor_tipo: Option<String>,
+    /// Tipo de Evento (`eventos.tipo_evento`).
+    pub tipo_evento: String,
+    /// Severidade atribuída ao Evento (`eventos.severidade`).
+    pub severidade: Severidade,
+    /// Hora da ocorrência (`eventos.ocorrido_em`, ISO-8601).
+    pub ocorrido_em: String,
+    /// Conteúdo de `eventos.gerou_alerta`: este Evento abriu um Alerta?
+    pub gerou_alerta: bool,
+    /// Contagem atual do Alerta agrupador, quando houver.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contagem: Option<u32>,
+}
+
 /// Entrada de `servicos` na mensagem `estado_estrutural`: o último estado observado de
 /// um Servição_Monitorado (só fatos já observados, nunca inferidos — design seção 8.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +283,16 @@ pub enum Mensagem {
     TreinarPalavraChave { id: String, amostras: Vec<String> },
     /// Confirmação do treino da Palavra_Chave — resposta de `treinar_palavra_chave`.
     PalavraChaveTreinada { id: String },
+    /// Pedido do Registro_Eventos para a tela de histórico do Console
+    /// (Requisito 4.1): o Núcleo lê `eventos` e devolve a lista com a contagem
+    /// atual do Alerta agrupador.
+    ListarHistorico { id: String },
+    /// Registro_Eventos — resposta de `listar_historico` (Requisito 4.1, design
+    /// seções 5.2 e 9.2).
+    Historico {
+        id: String,
+        eventos: Vec<EventoHistorico>,
+    },
     /// Preferência de voz: consulta (cliente → Núcleo, Requisito 13.4).
     ConsultarVoz { id: String },
     /// Preferência de voz atual — resposta de `consultar_voz`.
@@ -548,6 +589,50 @@ mod tests {
                 id: "req-1".to_string(),
             },
             "palavra_chave_treinada",
+        );
+    }
+
+    #[test]
+    fn listar_historico() {
+        round_trip(
+            Mensagem::ListarHistorico {
+                id: "req-1".to_string(),
+            },
+            "listar_historico",
+        );
+    }
+
+    /// A linha do histórico leva todos os campos do Requisito 4.1 — inclusive a
+    /// contagem do Alerta agrupador, que pode não existir (Evento sem Alerta).
+    #[test]
+    fn historico_com_todos_os_campos_do_requisito_4_1() {
+        round_trip(
+            Mensagem::Historico {
+                id: "req-1".to_string(),
+                eventos: vec![
+                    EventoHistorico {
+                        id: 123,
+                        servico: Some("nginx".to_string()),
+                        coletor_tipo: Some("processo".to_string()),
+                        tipo_evento: "queda_servico".to_string(),
+                        severidade: Severidade::Critico,
+                        ocorrido_em: "2025-01-10T14:03:00-03:00".to_string(),
+                        gerou_alerta: true,
+                        contagem: Some(3),
+                    },
+                    EventoHistorico {
+                        id: 124,
+                        servico: None,
+                        coletor_tipo: None,
+                        tipo_evento: "informativo".to_string(),
+                        severidade: Severidade::Informativo,
+                        ocorrido_em: "2025-01-10T14:04:00-03:00".to_string(),
+                        gerou_alerta: false,
+                        contagem: None,
+                    },
+                ],
+            },
+            "historico",
         );
     }
 
